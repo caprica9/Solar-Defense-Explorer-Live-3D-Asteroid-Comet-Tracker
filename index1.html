@@ -1,0 +1,2590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Solar Defense Explorer — Live 3D Asteroid &amp; Comet Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root {
+      --bg: #020408;
+      --panel: rgba(8, 10, 16, 0.72);
+      --panel-strong: rgba(10, 12, 18, 0.94);
+      --surface-subtle: rgba(255, 255, 255, 0.035);
+      --border: rgba(255, 255, 255, 0.085);
+      --border-hover: rgba(255, 255, 255, 0.18);
+      --border-bright: rgba(255, 255, 255, 0.28);
+      --text: #f4f4f5;
+      --text-secondary: #a1a1aa;
+      --muted: #71717a;
+      --accent: #ffffff;
+      --accent-soft: rgba(255, 255, 255, 0.10);
+      --radius-panel: 16px;
+      --radius-card: 10px;
+      --radius-btn: 8px;
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-micro: cubic-bezier(0.2, 0.8, 0.2, 1);
+      --shadow-glass: inset 0 1px 0 rgba(255, 255, 255, 0.075), 0 24px 64px rgba(0, 0, 0, 0.58);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      scrollbar-width: none;
+    }
+
+    html::-webkit-scrollbar,
+    body::-webkit-scrollbar,
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+
+    .no-scrollbar {
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+
+    .mono {
+      font-variant-numeric: tabular-nums;
+    }
+
+    h1, h2, h3 {
+      letter-spacing: -0.025em;
+    }
+
+    .glass {
+      background: var(--panel);
+      backdrop-filter: blur(24px) saturate(140%);
+      -webkit-backdrop-filter: blur(24px) saturate(140%);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-glass);
+    }
+
+    .glass-strong {
+      background: var(--panel-strong);
+      backdrop-filter: blur(28px) saturate(150%);
+      -webkit-backdrop-filter: blur(28px) saturate(150%);
+      border: 1px solid var(--border-hover);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 32px 80px rgba(0, 0, 0, 0.75);
+    }
+
+    .modal-surface {
+      animation: modalIn 260ms var(--ease-out) both;
+    }
+
+    @keyframes modalIn {
+      from { opacity: 0; transform: translateY(10px) scale(0.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    #scene-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #scene-canvas:active {
+      cursor: grabbing;
+    }
+
+    #label-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 5;
+    }
+
+    .obj-label {
+      position: absolute;
+      transform: translate(-50%, -135%);
+      pointer-events: auto;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      color: #e2e8f0;
+      background: rgba(6, 10, 20, 0.58);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      transition: background 160ms var(--ease-micro), border-color 160ms var(--ease-micro), color 160ms var(--ease-micro);
+      user-select: none;
+    }
+
+    .obj-label:hover {
+      background: rgba(15, 23, 42, 0.92);
+      border-color: var(--accent);
+      color: #fff;
+      z-index: 20;
+    }
+
+    .obj-label.selected {
+      background: rgba(255, 255, 255, 0.16);
+      border-color: rgba(255, 255, 255, 0.55);
+      color: #fff;
+      font-weight: 600;
+      z-index: 25;
+      box-shadow: 0 0 14px rgba(255, 255, 255, 0.18);
+    }
+
+    .obj-label .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+
+    .obj-label.planet {
+      font-size: 11px;
+      background: rgba(4, 8, 16, 0.45);
+      border-color: rgba(148, 163, 184, 0.14);
+    }
+
+    .hud-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      color: #cbd5e1;
+      border: 1px solid transparent;
+      background: transparent;
+      transition: background 160ms var(--ease-micro), border-color 160ms var(--ease-micro), color 160ms var(--ease-micro), transform 160ms var(--ease-micro);
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .hud-btn:hover {
+      color: #fff;
+      background: rgba(148, 163, 184, 0.12);
+    }
+
+    .hud-btn.active {
+      color: #fff;
+      background: var(--accent-soft);
+      border-color: var(--border-bright);
+    }
+
+    .chip {
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 500;
+      color: #94a3b8;
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      background: rgba(15, 23, 42, 0.45);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 140ms ease;
+    }
+
+    .chip:hover {
+      color: #e2e8f0;
+      border-color: rgba(148, 163, 184, 0.4);
+    }
+
+    .chip.active {
+      color: #fff;
+      background: var(--accent-soft);
+      border-color: var(--accent);
+    }
+
+    .drawer-panel {
+      transition: transform 340ms var(--ease-out), opacity 240ms var(--ease-out);
+    }
+
+    .drawer-left.closed {
+      transform: translateX(-110%);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .drawer-right.closed {
+      transform: translateX(110%);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    input[type="date"]::-webkit-calendar-picker-indicator {
+      filter: invert(0.85);
+      cursor: pointer;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 84px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 60;
+      transition: all 240ms ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+
+    .pulse-dot {
+      animation: pulseDot 2s infinite ease-in-out;
+    }
+
+    .sheet-handle {
+      display: none;
+    }
+
+    @media (max-width: 768px) {
+      .drawer-left, .drawer-right {
+        top: auto !important;
+        bottom: 122px !important;
+        left: 8px !important;
+        right: 8px !important;
+        width: auto !important;
+        max-width: none !important;
+        height: 54vh !important;
+        border-radius: 20px !important;
+      }
+      .drawer-left.closed, .drawer-right.closed {
+        transform: translateY(120%) !important;
+      }
+      .sheet-handle {
+        display: block;
+        width: 36px;
+        height: 4px;
+        border-radius: 999px;
+        background: rgba(255,255,255,0.22);
+        margin: 8px auto 2px;
+        flex-shrink: 0;
+      }
+      .desktop-toolbar-only {
+        display: none !important;
+      }
+      #time-dock {
+        bottom: 62px !important;
+      }
+      #cam-presets {
+        top: 60px !important;
+        bottom: auto !important;
+        left: 10px !important;
+      }
+    }
+
+    @media (min-width: 769px) {
+      #mobile-nav {
+        display: none !important;
+      }
+    }
+
+    .preset-btn {
+      padding: 4px 9px;
+      font-size: 10.5px;
+      font-family: 'JetBrains Mono', monospace;
+      color: #a1a1aa;
+      border-radius: 6px;
+      transition: background 150ms var(--ease-micro), color 150ms var(--ease-micro);
+      cursor: pointer;
+    }
+    .preset-btn:hover, .preset-btn.active {
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene-canvas"></canvas>
+  <div id="label-layer"></div>
+
+  <!-- Top Header Bar -->
+  <header class="fixed top-2.5 left-2.5 right-2.5 z-30 flex items-center justify-between gap-2 pointer-events-none">
+    <!-- Brand + Live Feed Status -->
+    <div class="glass pointer-events-auto flex items-center gap-2.5 px-3 py-1.5 rounded-xl shadow-2xl min-w-0">
+      <div class="w-7 h-7 rounded-lg bg-white/[0.07] border border-white/[0.14] flex items-center justify-center flex-shrink-0">
+        <i data-lucide="orbit" class="w-3.5 h-3.5 text-zinc-100 stroke-[2]"></i>
+      </div>
+      <div class="leading-tight min-w-0">
+        <div class="flex items-center gap-2">
+          <h1 class="text-xs sm:text-sm font-semibold tracking-tight text-white truncate">Solar Defense Explorer</h1>
+          <span id="nasa-status-pill" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-medium mono bg-white/[0.07] text-zinc-200 border border-white/[0.16] flex-shrink-0">
+            <span class="w-1.5 h-1.5 rounded-full bg-zinc-400 pulse-dot"></span>
+            <span id="nasa-status-text">SYNC</span>
+          </span>
+        </div>
+        <div class="text-[10px] text-zinc-400 hidden sm:block">3D Solar System · Asteroids · Comets · Live NASA NeoWs</div>
+      </div>
+    </div>
+
+    <!-- Right Action Toolbar -->
+    <div class="glass desktop-toolbar-only pointer-events-auto flex items-center p-1 rounded-xl gap-0.5 shadow-2xl overflow-x-auto no-scrollbar">
+      <button id="btn-calendar" class="hud-btn !py-1.5 !px-2.5 text-xs text-zinc-100 hover:bg-white/[0.09] border border-white/[0.1]" type="button" title="Calendar &amp; Upcoming Objects">
+        <i data-lucide="calendar-days" class="w-3.5 h-3.5 text-zinc-200"></i>
+        <span class="hidden sm:inline">Calendar</span>
+      </button>
+      <button id="btn-birthday" class="hud-btn !py-1.5 !px-2.5 text-xs text-zinc-100 hover:bg-white/[0.09] border border-white/[0.1]" type="button" title="Birthday Cosmic Explorer">
+        <i data-lucide="cake" class="w-3.5 h-3.5 text-zinc-200"></i>
+        <span class="hidden sm:inline">Birthday</span>
+      </button>
+      <button id="btn-toggle-orbits" class="hud-btn active !py-1.5 !px-2" type="button" title="Toggle Orbits">
+        <i data-lucide="circle-dashed" class="w-3.5 h-3.5"></i>
+        <span class="hidden lg:inline">Orbits</span>
+      </button>
+      <button id="btn-toggle-labels" class="hud-btn active !py-1.5 !px-2" type="button" title="Toggle Labels">
+        <i data-lucide="tag" class="w-3.5 h-3.5"></i>
+        <span class="hidden lg:inline">Labels</span>
+      </button>
+      <button id="btn-toggle-missions" class="hud-btn active !py-1.5 !px-2" type="button" title="Toggle Spacecraft Mission Arcs">
+        <i data-lucide="rocket" class="w-3.5 h-3.5"></i>
+        <span class="hidden xl:inline">Missions</span>
+      </button>
+      <button id="btn-toggle-audio" class="hud-btn !py-1.5 !px-2" type="button" title="Toggle Space Ambience Audio">
+        <i id="audio-icon" data-lucide="volume-x" class="w-3.5 h-3.5"></i>
+      </button>
+      <button id="btn-toggle-scale" class="hud-btn !py-1.5 !px-2" type="button" title="Switch Distance Scale">
+        <i data-lucide="ruler" class="w-3.5 h-3.5"></i>
+        <span id="scale-label" class="hidden xl:inline">Compact</span>
+      </button>
+      <button id="btn-api-settings" class="hud-btn !py-1.5 !px-2" type="button" title="NASA API Key Settings">
+        <i data-lucide="key-round" class="w-3.5 h-3.5"></i>
+      </button>
+      <button id="btn-toggle-all-panels" class="hud-btn !py-1.5 !px-2.5 text-xs text-zinc-100 hover:bg-white/[0.09] border border-white/[0.1]" type="button" title="Hide or show side panels">
+        <i id="all-panels-icon" data-lucide="maximize-2" class="w-3.5 h-3.5 text-zinc-200"></i>
+        <span id="all-panels-label" class="hidden sm:inline">Hide Panels</span>
+      </button>
+      <button id="btn-toggle-catalog" class="hud-btn active !py-1.5 !px-2" type="button" title="Toggle Catalog">
+        <i data-lucide="list" class="w-3.5 h-3.5"></i>
+      </button>
+      <button id="btn-toggle-inspector" class="hud-btn active !py-1.5 !px-2" type="button" title="Toggle Inspector">
+        <i data-lucide="panel-right" class="w-3.5 h-3.5"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- Left Drawer: Catalog Browser -->
+  <aside id="catalog-drawer" class="drawer-panel drawer-left glass fixed top-16 bottom-20 left-2.5 w-76 sm:w-80 rounded-2xl z-20 flex flex-col overflow-hidden shadow-2xl">
+    <div class="sheet-handle"></div>
+    <div class="p-3 border-b border-slate-700/40 space-y-2">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5">
+          <i data-lucide="telescope" class="w-3.5 h-3.5 text-zinc-300"></i>
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-200">Catalog</h2>
+          <span id="catalog-count" class="text-[10px] mono px-1.5 py-0.5 rounded bg-slate-800/80 text-zinc-300">0</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="btn-focus-sun" class="text-[11px] text-zinc-300 hover:text-white transition cursor-pointer" type="button">Focus Sun</button>
+          <button id="btn-close-catalog" class="p-1 rounded-md text-zinc-400 hover:text-white hover:bg-white/[0.08] transition cursor-pointer" type="button" title="Hide Catalog panel">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex gap-1.5">
+        <div class="relative flex-1 min-w-0">
+          <i data-lucide="search" class="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
+          <input id="catalog-search" type="text" placeholder="Search name, year..."
+            class="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-lg bg-slate-900/70 border border-slate-700/60 text-zinc-100 placeholder-slate-500 focus:outline-none focus:border-white/50" />
+        </div>
+        <select id="catalog-sort" class="bg-slate-900/80 border border-slate-700/60 rounded-lg px-2 py-1.5 text-[10.5px] mono text-zinc-200 focus:outline-none focus:border-white/50 cursor-pointer" title="Sort objects">
+          <option value="featured">Featured</option>
+          <option value="upcoming">Upcoming</option>
+          <option value="year_desc">Year (Newest)</option>
+          <option value="year_asc">Year (Oldest)</option>
+          <option value="moid">Closest MOID</option>
+          <option value="size">Largest</option>
+        </select>
+      </div>
+
+      <div id="filter-chips" class="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5">
+        <button class="chip active" data-filter="all" type="button">All</button>
+        <button class="chip" data-filter="upcoming" type="button">Upcoming</button>
+        <button class="chip" data-filter="pha" type="button">PHA</button>
+        <button class="chip" data-filter="neo" type="button">NEO</button>
+        <button class="chip" data-filter="comet" type="button">Comets</button>
+        <button class="chip" data-filter="meteor" type="button">Meteors</button>
+        <button class="chip" data-filter="belt" type="button">Belt</button>
+        <button class="chip" data-filter="live" type="button">Live NASA</button>
+        <button class="chip" data-filter="planet" type="button">Planets</button>
+      </div>
+    </div>
+    <div id="catalog-list" class="flex-1 overflow-y-auto no-scrollbar p-2 space-y-1"></div>
+    <div class="px-3 py-2 border-t border-slate-700/40 flex items-center justify-between text-[10px] text-zinc-400">
+      <span id="live-summary">Loading NASA feed…</span>
+      <button id="btn-refresh-nasa" class="text-zinc-200 hover:text-white inline-flex items-center gap-1 cursor-pointer" type="button">
+        <i data-lucide="refresh-cw" class="w-3 h-3"></i> Sync
+      </button>
+    </div>
+  </aside>
+
+  <!-- Right Drawer: Rich Object Inspector -->
+  <aside id="inspector-drawer" class="drawer-panel drawer-right glass fixed top-16 bottom-20 right-2.5 w-80 sm:w-[22rem] rounded-2xl z-20 flex flex-col overflow-hidden shadow-2xl">
+    <div class="sheet-handle"></div>
+    <div id="inspector-content" class="flex-1 overflow-y-auto no-scrollbar p-3.5 space-y-3.5"></div>
+  </aside>
+
+  <!-- Bottom Time & Playback Dock -->
+    <!-- Floating Camera Presets & Quick Focus Strip -->
+  <div id="cam-presets" class="fixed bottom-2.5 left-2.5 z-20 flex items-center gap-1.5 pointer-events-auto">
+    <div class="glass px-1 py-1 rounded-xl flex items-center gap-0.5">
+      <button class="preset-btn active" data-cam-preset="3d" type="button" title="3D Perspective">3D</button>
+      <button class="preset-btn" data-cam-preset="top" type="button" title="Top-down Ecliptic">Top</button>
+      <button class="preset-btn" data-cam-preset="side" type="button" title="Edge-on Inclination">Side</button>
+    </div>
+    <div class="glass hidden 2xl:flex items-center gap-0.5 px-1 py-1 rounded-xl">
+      <button class="preset-btn" data-quick-focus="earth" type="button">Earth</button>
+      <button class="preset-btn" data-quick-focus="apophis" type="button">Apophis</button>
+      <button class="preset-btn" data-quick-focus="2024yr4" type="button">2024 YR4</button>
+      <button class="preset-btn" data-quick-focus="halley" type="button">Halley</button>
+    </div>
+  </div>
+
+  <!-- Mobile Bottom Navigation Bar -->
+  <nav id="mobile-nav" class="fixed bottom-2 left-2 right-2 z-40 glass rounded-2xl px-1.5 py-1.5 flex items-center justify-around gap-1">
+    <button id="mob-catalog" class="flex-1 flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] text-zinc-300 active:bg-white/10" type="button">
+      <i data-lucide="list" class="w-4 h-4"></i><span>Catalog</span>
+    </button>
+    <button id="mob-inspector" class="flex-1 flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] text-zinc-300 active:bg-white/10" type="button">
+      <i data-lucide="info" class="w-4 h-4"></i><span>Details</span>
+    </button>
+    <button id="mob-calendar" class="flex-1 flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] text-zinc-300 active:bg-white/10" type="button">
+      <i data-lucide="calendar-days" class="w-4 h-4"></i><span>Calendar</span>
+    </button>
+    <button id="mob-birthday" class="flex-1 flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] text-zinc-300 active:bg-white/10" type="button">
+      <i data-lucide="cake" class="w-4 h-4"></i><span>Birthday</span>
+    </button>
+    <button id="mob-hide" class="flex-1 flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] text-zinc-300 active:bg-white/10" type="button">
+      <i data-lucide="maximize-2" class="w-4 h-4"></i><span>Clear</span>
+    </button>
+  </nav>
+
+  <footer id="time-dock" class="fixed bottom-2.5 left-2.5 right-2.5 z-30 flex items-center justify-center pointer-events-none">
+    <div class="glass pointer-events-auto flex flex-wrap sm:flex-nowrap items-center gap-2 px-3 py-2 rounded-2xl shadow-2xl max-w-full">
+      <div class="flex items-center gap-1">
+        <button id="btn-step-back" class="hud-btn !p-1.5" type="button" title="Jump back 10 days">
+          <i data-lucide="rewind" class="w-3.5 h-3.5"></i>
+        </button>
+        <button id="btn-play-pause" class="w-8 h-8 rounded-full bg-white text-zinc-950 hover:bg-zinc-200 flex items-center justify-center transition cursor-pointer shadow-sm" type="button" title="Play / Pause">
+          <i id="play-pause-icon" data-lucide="pause" class="w-4 h-4"></i>
+        </button>
+        <button id="btn-step-fwd" class="hud-btn !p-1.5" type="button" title="Jump forward 10 days">
+          <i data-lucide="fast-forward" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+
+      <div class="h-6 w-px bg-slate-700/60 hidden sm:block"></div>
+
+      <div class="flex items-center gap-2">
+        <div class="leading-tight">
+          <div id="sim-date-display" class="text-xs font-semibold mono text-white">2026-12-19 UTC</div>
+          <div id="sim-jd-display" class="text-[9.5px] mono text-zinc-400">JD 2461393.8</div>
+        </div>
+        <input id="sim-date-picker" type="date" class="bg-slate-900/70 border border-slate-700/60 rounded-lg px-2 py-1 text-[11px] mono text-zinc-200 focus:outline-none focus:border-white/50" />
+      </div>
+
+      <div class="h-6 w-px bg-slate-700/60 hidden sm:block"></div>
+
+      <div class="flex items-center gap-1">
+        <select id="sim-rate" class="bg-slate-900/80 border border-slate-700/60 rounded-lg px-2 py-1 text-[11px] mono text-zinc-200 focus:outline-none focus:border-white/50 cursor-pointer">
+          <option value="live">LIVE (1×)</option>
+          <option value="86400">1 day / s</option>
+          <option value="604800" selected>1 wk / s</option>
+          <option value="2629800">1 mo / s</option>
+          <option value="31557600">1 yr / s</option>
+          <option value="-604800">-1 wk / s</option>
+          <option value="-2629800">-1 mo / s</option>
+        </select>
+        <button id="btn-jump-now" class="hud-btn !py-1 !px-2.5 text-[11px] mono text-zinc-200 border border-white/[0.12] hover:bg-white/[0.1]" type="button">NOW</button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Calendar & Upcoming Objects Modal -->
+  <div id="calendar-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 bg-slate-950/75 backdrop-blur-sm">
+    <div class="glass-strong modal-surface w-full max-w-3xl max-h-[86vh] rounded-2xl overflow-hidden flex flex-col">
+      <div class="p-4 border-b border-slate-700/50 flex items-center justify-between bg-white/[0.02]">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-white/[0.10] border border-white/[0.22] flex items-center justify-center">
+            <i data-lucide="calendar-days" class="w-4.5 h-4.5 text-zinc-200"></i>
+          </div>
+          <div>
+            <h3 class="text-sm font-semibold text-white">Calendar &amp; Upcoming Earth Approaches</h3>
+            <p class="text-[11px] text-zinc-400">Sort asteroids, comets, and close approaches by year or explore what passes Earth next</p>
+          </div>
+        </div>
+        <button id="btn-close-calendar" class="hud-btn !p-1.5" type="button">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Tabs -->
+      <div class="px-4 pt-3 pb-2 border-b border-slate-700/40 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5">
+          <button class="chip active" data-cal-tab="upcoming" type="button">Upcoming Objects</button>
+          <button class="chip" data-cal-tab="by-year" type="button">Sort by Year</button>
+          <button class="chip" data-cal-tab="discoveries" type="button">Discovery Timeline</button>
+        </div>
+        <div id="cal-year-wrap" class="hidden items-center gap-2">
+          <label for="cal-year-select" class="text-[10.5px] uppercase tracking-wider text-zinc-400">Year</label>
+          <select id="cal-year-select" class="bg-slate-900/90 border border-slate-700/70 rounded-lg px-2.5 py-1 text-xs mono text-white focus:outline-none focus:border-white/50 cursor-pointer"></select>
+        </div>
+      </div>
+
+      <div id="calendar-body" class="flex-1 overflow-y-auto no-scrollbar p-4 space-y-2.5"></div>
+    </div>
+  </div>
+
+  <!-- Birthday Explorer Modal -->
+  <div id="birthday-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 bg-slate-950/75 backdrop-blur-sm">
+    <div class="glass-strong modal-surface w-full max-w-2xl max-h-[86vh] rounded-2xl overflow-hidden flex flex-col">
+      <div class="p-4 border-b border-slate-700/50 flex items-center justify-between bg-white/[0.02]">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-white/[0.09] border border-white/[0.22] flex items-center justify-center">
+            <i data-lucide="cake" class="w-4.5 h-4.5 text-zinc-200"></i>
+          </div>
+          <div>
+            <h3 class="text-sm font-semibold text-white">Cosmic Birthday Explorer</h3>
+            <p class="text-[11px] text-zinc-400">See asteroids that passed Earth or were discovered on your birthday</p>
+          </div>
+        </div>
+        <button id="btn-close-birthday" class="hud-btn !p-1.5" type="button">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="p-4 border-b border-slate-700/40 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-end">
+        <div class="flex-1">
+          <label for="birthday-input" class="block text-[10.5px] uppercase tracking-wider text-zinc-400 mb-1">Select Your Birthday</label>
+          <input id="birthday-input" type="date" value="1999-09-11"
+            class="w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-700/70 text-sm mono text-white focus:outline-none focus:border-white/50" />
+        </div>
+        <button id="btn-run-birthday" class="px-4 py-2 rounded-xl bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition shadow-sm" type="button">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Explore Date
+        </button>
+      </div>
+
+      <div id="birthday-results" class="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4">
+        <div class="text-center py-8 text-zinc-400 text-xs">
+          Pick any birth date above and click <span class="text-zinc-200 font-medium">Explore Date</span> to check live NASA NeoWs flybys and curated discovery / close-approach records.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- NASA API Key Settings Modal -->
+  <div id="api-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 bg-slate-950/75 backdrop-blur-sm">
+    <div class="glass-strong modal-surface w-full max-w-md rounded-2xl overflow-hidden">
+      <div class="p-4 border-b border-slate-700/50 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="key-round" class="w-4 h-4 text-zinc-300"></i>
+          <h3 class="text-sm font-semibold text-white">Real-Time NASA Data Settings</h3>
+        </div>
+        <button id="btn-close-api" class="hud-btn !p-1.5" type="button">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-4 space-y-3 text-xs text-zinc-300">
+        <p class="leading-relaxed">
+          By default this app fetches live Near-Earth Object data from NASA NeoWs using <span class="mono text-zinc-200">DEMO_KEY</span> (rate-limited). For higher limits on your Wix site, paste a free key from <a href="https://api.nasa.gov/" target="_blank" rel="noopener" class="text-zinc-300 underline hover:text-zinc-200">api.nasa.gov</a>.
+        </p>
+        <div>
+          <label for="api-key-input" class="block text-[10.5px] uppercase tracking-wider text-zinc-400 mb-1">NASA API Key</label>
+          <input id="api-key-input" type="text" placeholder="DEMO_KEY"
+            class="w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-700/70 text-xs mono text-white focus:outline-none focus:border-white/50" />
+        </div>
+        <div class="text-[11px] text-zinc-400">
+          Saved locally in your browser only. When rate-limited or offline, the app seamlessly uses its verified curated NASA/JPL catalog.
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button id="btn-reset-api" class="hud-btn text-xs" type="button">Use DEMO_KEY</button>
+          <button id="btn-save-api" class="px-3.5 py-1.5 rounded-lg bg-white text-zinc-950 hover:bg-zinc-200 text-slate-950 font-semibold text-xs cursor-pointer transition" type="button">Save &amp; Sync</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shareable Birthday Card Preview Modal (Wix-iframe safe) -->
+  <div id="bday-card-modal" class="fixed inset-0 z-[60] hidden items-center justify-center p-3 bg-black/85 backdrop-blur-md">
+    <div class="glass-strong modal-surface w-full max-w-md rounded-2xl overflow-hidden flex flex-col">
+      <div class="p-3.5 border-b border-white/[0.08] flex items-center justify-between">
+        <span class="text-xs font-semibold uppercase tracking-wider text-zinc-200">Shareable Birthday Card</span>
+        <button id="btn-close-bday-card" class="hud-btn !p-1.5" type="button"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="p-4 flex flex-col items-center gap-3">
+        <img id="bday-card-img" alt="Birthday Cosmic Card" class="w-full max-w-[300px] rounded-xl border border-white/[0.12] shadow-2xl" />
+        <p class="text-[11px] text-zinc-400 text-center">Right-click (desktop) or long-press (mobile) the card above to save or share.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Actual Photo Lightbox Modal -->
+  <div id="modal-photo-lightbox" class="fixed inset-0 z-[70] hidden items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+    <div class="glass-strong w-full max-w-3xl rounded-2xl border border-white/[0.18] shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-white/[0.10] gap-3">
+        <div class="min-w-0">
+          <div id="lightbox-title" class="text-sm font-semibold text-white truncate">Actual Observation Photo</div>
+          <div id="lightbox-credit" class="text-[10.5px] mono text-zinc-400 truncate mt-0.5"></div>
+        </div>
+        <button id="btn-close-lightbox" class="hud-btn !p-1.5 flex-shrink-0" type="button" title="Close photo">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-3 bg-black/90 flex items-center justify-center overflow-auto flex-1">
+        <img id="lightbox-img" alt="Actual celestial object observation" class="max-w-full max-h-[72vh] object-contain rounded-lg" />
+      </div>
+      <div class="px-4 py-2 border-t border-white/[0.08] flex items-center justify-between text-[10px] text-zinc-500">
+        <span>Real spacecraft / telescope observation</span>
+        <span>Press Esc or click outside to close</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast glass-strong px-3.5 py-2 rounded-full text-xs text-zinc-100 border border-white/[0.22] shadow-2xl flex items-center gap-2">
+    <i data-lucide="info" class="w-3.5 h-3.5 text-zinc-300"></i>
+    <span id="toast-text">Ready</span>
+  </div>
+
+  <script>
+    (() => {
+      // ============================================================
+      // CONSTANTS & UTILITIES
+      // ============================================================
+      const AU_KM = 149597870.7;
+      const LD_KM = 384400;
+      const DEG = Math.PI / 180;
+      const TWO_PI = Math.PI * 2;
+      const J2000_JD = 2451545.0;
+
+      function dateToJD(date) {
+        return date.getTime() / 86400000 + 2440587.5;
+      }
+      function jdToDate(jd) {
+        return new Date((jd - 2440587.5) * 86400000);
+      }
+      function fmtDate(d) {
+        return d.toISOString().slice(0, 10);
+      }
+      function getTodayStr() {
+        return fmtDate(new Date());
+      }
+      function clamp(v, min, max) {
+        return Math.max(min, Math.min(max, v));
+      }
+      function safeGetStorage(key, fallback) {
+        try { return localStorage.getItem(key) || fallback; } catch { return fallback; }
+      }
+      function safeSetStorage(key, val) {
+        try { localStorage.setItem(key, val); } catch {}
+      }
+      function parseYear(dateStr) {
+        if (!dateStr) return null;
+        const m = String(dateStr).match(/^(\d{4})/);
+        return m ? parseInt(m[1], 10) : null;
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        document.getElementById('toast-text').textContent = msg;
+        el.classList.add('show');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => el.classList.remove('show'), 2800);
+      }
+
+      // ============================================================
+      // GROUNDED ASTRONOMICAL CATALOG (Tool-Verified JPL / NASA Data)
+      // ============================================================
+      const PLANETS = [
+        {
+          id: 'mercury', name: 'Mercury', type: 'planet', category: 'Terrestrial Planet',
+          a: 0.387098, e: 0.205630, i: 7.005, omega: 48.331, w: 29.124, M0: 174.796, epoch: J2000_JD, period: 87.969,
+          qAu: 0.3075, QAu: 0.4667, avgSpeedKms: 47.36,
+          radiusVis: 0.65, diamKm: 4879, color: '#9ca3af',
+          desc: 'Innermost rocky planet with the most eccentric planetary orbit in the Solar System.',
+          discovered: 'Prehistoric', discoverer: 'Ancient observers',
+          missionNote: 'Explored by Mariner 10, MESSENGER, and BepiColombo.',
+          approaches: []
+        },
+        {
+          id: 'venus', name: 'Venus', type: 'planet', category: 'Terrestrial Planet',
+          a: 0.723332, e: 0.006772, i: 3.3947, omega: 76.680, w: 54.884, M0: 50.115, epoch: J2000_JD, period: 224.701,
+          qAu: 0.7184, QAu: 0.7282, avgSpeedKms: 35.02,
+          radiusVis: 1.05, diamKm: 12104, color: '#e5b869',
+          desc: 'Cloud-shrouded greenhouse world with the most circular orbit of all planets.',
+          discovered: 'Prehistoric', discoverer: 'Ancient observers',
+          missionNote: 'Runaway CO₂ atmosphere with surface temperatures hot enough to melt lead.',
+          approaches: []
+        },
+        {
+          id: 'earth', name: 'Earth', type: 'planet', category: 'Terrestrial Planet',
+          a: 1.000001, e: 0.016708, i: 0.000, omega: -11.26, w: 114.208, M0: 357.517, epoch: J2000_JD, period: 365.256,
+          qAu: 0.9833, QAu: 1.0167, avgSpeedKms: 29.78,
+          radiusVis: 1.18, diamKm: 12742, color: '#38bdf8',
+          desc: 'Our home planet. Reference point for all Near-Earth Object close-approach distances (1 LD = 384,400 km).',
+          discovered: '—', discoverer: '—',
+          missionNote: 'Protected by an atmosphere that vaporizes most meter-sized meteoroids before they reach the ground.',
+          approaches: []
+        },
+        {
+          id: 'mars', name: 'Mars', type: 'planet', category: 'Terrestrial Planet',
+          a: 1.523679, e: 0.09340, i: 1.850, omega: 49.558, w: 286.502, M0: 19.412, epoch: J2000_JD, period: 686.980,
+          qAu: 1.3814, QAu: 1.6660, avgSpeedKms: 24.07,
+          radiusVis: 0.85, diamKm: 6779, color: '#d96b43',
+          desc: 'Rust-red outer neighbor bordering the inner edge of the main asteroid belt.',
+          discovered: 'Prehistoric', discoverer: 'Ancient observers',
+          missionNote: 'Its two small moons, Phobos and Deimos, resemble captured asteroid fragments.',
+          approaches: []
+        },
+        {
+          id: 'jupiter', name: 'Jupiter', type: 'planet', category: 'Gas Giant',
+          a: 5.2044, e: 0.0489, i: 1.303, omega: 100.464, w: 273.867, M0: 20.020, epoch: J2000_JD, period: 4332.59,
+          qAu: 4.9506, QAu: 5.4582, avgSpeedKms: 13.07,
+          radiusVis: 3.1, diamKm: 139820, color: '#c89b6e',
+          desc: 'Solar System gravitational giant that shepherds the asteroid belt and perturbs comet orbits.',
+          discovered: 'Prehistoric', discoverer: 'Ancient observers',
+          missionNote: 'Its massive gravity both shields Earth from some long-period comets and flings others inward.',
+          approaches: []
+        },
+        {
+          id: 'saturn', name: 'Saturn', type: 'planet', category: 'Gas Giant',
+          a: 9.5826, e: 0.0565, i: 2.485, omega: 113.665, w: 339.392, M0: 317.020, epoch: J2000_JD, period: 10759.22,
+          qAu: 9.0412, QAu: 10.124, avgSpeedKms: 9.68,
+          radiusVis: 2.6, diamKm: 116460, color: '#e2c98e', rings: true,
+          desc: 'Iconic ringed gas giant orbiting nearly 10 AU from the Sun.',
+          discovered: 'Prehistoric', discoverer: 'Ancient observers',
+          missionNote: 'Its ring system consists mostly of water-ice particles from micrometers to meters across.',
+          approaches: []
+        },
+        {
+          id: 'uranus', name: 'Uranus', type: 'planet', category: 'Ice Giant',
+          a: 19.2184, e: 0.0463, i: 0.773, omega: 74.006, w: 96.998, M0: 142.238, epoch: J2000_JD, period: 30688.5,
+          qAu: 18.328, QAu: 20.109, avgSpeedKms: 6.80,
+          radiusVis: 1.85, diamKm: 50724, color: '#7dd3fc',
+          desc: 'Sideways-spinning ice giant tilted 97.8° relative to its orbital plane.',
+          discovered: '1781-03-13', discoverer: 'William Herschel',
+          missionNote: 'First planet discovered with a telescope.',
+          approaches: []
+        },
+        {
+          id: 'neptune', name: 'Neptune', type: 'planet', category: 'Ice Giant',
+          a: 30.11, e: 0.0094, i: 1.770, omega: 131.784, w: 273.187, M0: 256.228, epoch: J2000_JD, period: 60195.0,
+          qAu: 29.827, QAu: 30.393, avgSpeedKms: 5.43,
+          radiusVis: 1.8, diamKm: 49244, color: '#3b82f6',
+          desc: 'Outermost known major planet; its gravity influences long-period Kuiper Belt objects.',
+          discovered: '1846-09-23', discoverer: 'Urbain Le Verrier / Johann Galle',
+          missionNote: 'First planet predicted mathematically before being spotted visually.',
+          approaches: []
+        }
+      ];
+
+      const CURATED_SMALL_BODIES = [
+        {
+          id: 'apophis', name: '99942 Apophis', alt: '2004 MN4', type: 'pha', category: 'Aten · NEO · PHA',
+          a: 0.9224, e: 0.1911, i: 3.341, omega: 203.9, w: 126.7, M0: 90.28, epoch: 2460800.5, period: 323.6,
+          qAu: 0.7461, QAu: 1.0987, avgSpeedKms: 30.73,
+          diamKm: 0.370, magH: 19.7, spectral: 'Sq-type', rotation: '30.4 h (tumbling)', density: '~3.2 g/cm³',
+          mass: '6.1 × 10¹⁰ kg', albedo: '0.23', obsArc: '6,599 d (18.07 yr)', precovery: '2004-03-15',
+          discovered: '2004-06-19', discoverer: 'Roy A. Tucker, David J. Tholen & Fabrizio Bernardi (Kitt Peak)',
+          color: '#f43f5e', moidAu: 0.000038,
+          desc: 'One of the most closely monitored near-Earth asteroids in history. On Friday, April 13, 2029, Apophis will fly past Earth inside the ring of geosynchronous satellites (~0.098 LD) — close enough to see with the naked eye across parts of Europe, Africa, and Asia.',
+          missionNote: 'Briefly reached Torino Scale 4 in Dec 2004 before precovery data ruled out an impact. NASA\'s OSIRIS-APEX spacecraft is slated to rendezvous with Apophis after its 2029 flyby.',
+          jplUrl: 'https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=99942',
+          approaches: [
+            { date: '2004-12-21', distAu: 0.0964, ld: 37.5, note: 'Historic discovery-year flyby' },
+            { date: '2029-04-13', distAu: 0.00025, ld: 0.098, note: 'Ultra-close flyby (inside geosynchronous ring)' }
+          ]
+        },
+        {
+          id: '2024yr4', name: '2024 YR4', alt: '2024 YR4', type: 'neo', category: 'Apollo · NEO',
+          a: 2.5158, e: 0.6615, i: 3.4082, omega: 271.364, w: 134.366, M0: 89.8, epoch: 2461000.5, period: 1457.57,
+          qAu: 0.8517, QAu: 4.180,
+          diamKm: 0.0608, magH: 23.96, spectral: 'S-type (likely)', rotation: '19.46 min', albedo: '0.11',
+          obsArc: '428 d', precovery: '2024-12-25',
+          discovered: '2024-12-27', discoverer: 'ATLAS-CHL (Río Hurtado, Chile)',
+          color: '#fb923c', moidAu: 0.002803,
+          desc: 'Fast-spinning stony asteroid (~60 m across, measured by JWST) that briefly made headlines in early 2025 when it reached Torino Scale 3 with a ~3% Earth impact probability for Dec 22, 2032. Subsequent tracking ruled out an Earth impact completely.',
+          missionNote: 'After Earth impact was ruled out on Feb 23, 2025, astronomers calculated a ~4% chance of impacting the Moon during the December 2032 encounter.',
+          jplUrl: 'https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=2024%20YR4',
+          approaches: [
+            { date: '2024-12-25', distAu: 0.0055, ld: 2.15, note: 'Precovery flyby prior to discovery' },
+            { date: '2032-12-22', distAu: 0.0026, ld: 1.01, note: 'Nominal Earth pass (impact ruled out)' }
+          ]
+        },
+        {
+          id: 'bennu', name: '101955 Bennu', alt: '1999 RQ36', type: 'pha', category: 'Apollo · NEO · PHA',
+          a: 1.1264, e: 0.2038, i: 6.0349, omega: 2.0609, w: 66.2231, M0: 101.7039, epoch: 2455562.5, period: 436.65,
+          qAu: 0.8969, QAu: 1.3559, avgSpeedKms: 28.0,
+          diamKm: 0.490, magH: 20.9, spectral: 'B-type (carbonaceous)', rotation: '4.296 h', density: '1.190 g/cm³',
+          mass: '7.329 × 10¹⁰ kg', albedo: '0.044', obsArc: '7,693 d (21.06 yr)',
+          discovered: '1999-09-11', discoverer: 'LINEAR (Lincoln Lab ETS)',
+          color: '#fb7185', moidAu: 0.003223,
+          desc: 'A dark, loosely bound "rubble-pile" asteroid rich in ancient carbon and hydrated minerals from the dawn of the Solar System. Its very low density (~1.19 g/cm³) indicates significant internal void space.',
+          missionNote: 'Target of NASA\'s OSIRIS-REx mission, which collected surface regolith and returned the sample capsule safely to Earth in September 2023.',
+          jplUrl: 'https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=101955',
+          approaches: [
+            { date: '1999-09-23', distAu: 0.0147, ld: 5.7, note: 'Radar imaging by Arecibo & Goldstone' }
+          ]
+        },
+        {
+          id: 'ryugu', name: '162173 Ryugu', alt: '1999 JU3', type: 'pha', category: 'Apollo · NEO · PHA',
+          a: 1.1896, e: 0.1902, i: 5.8837, omega: 251.62, w: 211.43, M0: 3.9832, epoch: 2455907.5, period: 474.0,
+          qAu: 0.9633, QAu: 1.4159,
+          diamKm: 0.896, magH: 19.2, spectral: 'Cb-type', rotation: '7.633 h', density: '1.19 g/cm³',
+          mass: '4.50 × 10¹¹ kg', albedo: '~0.04–0.07', obsArc: '11,075 d (30.32 yr)',
+          discovered: '1999-05-10', discoverer: 'LINEAR (Lincoln Lab ETS)',
+          color: '#f472b6', moidAu: 0.0006,
+          desc: 'Diamond-shaped carbonaceous rubble-pile asteroid roughly twice the size of Bennu. Named after Ryūgū-jō (Dragon Palace) from a Japanese folktale.',
+          missionNote: 'JAXA\'s Hayabusa2 mission returned samples revealing organic molecules including uracil (an RNA component) and vitamin B3.',
+          jplUrl: 'https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=162173',
+          approaches: [
+            { date: '2018-06-27', distAu: 1.9, ld: 740, note: 'Hayabusa2 spacecraft arrival' }
+          ]
+        },
+        {
+          id: 'eros', name: '433 Eros', alt: '1898 DQ', type: 'neo', category: 'Amor · NEO',
+          a: 1.4579, e: 0.2226, i: 10.828, omega: 304.32, w: 178.82, M0: 71.280, epoch: 2458000.5, period: 643.0,
+          qAu: 1.1334, QAu: 1.7825,
+          diamKm: 16.84, magH: 11.16, spectral: 'S-type (silicate)', rotation: '5.270 h', density: '2.67 g/cm³',
+          mass: '6.687 × 10¹⁵ kg', albedo: '0.25', obsArc: '19,683 d (53.89 yr)', precovery: '1893-10-29',
+          discovered: '1898-08-13', discoverer: 'Carl Gustav Witt (Berlin Urania Observatory)',
+          color: '#fbbf24', moidAu: 0.1505,
+          desc: 'An elongated potato-shaped stony asteroid (34.4 × 11.2 × 11.2 km) and the first near-Earth asteroid ever discovered. Early 20th-century parallax observations of Eros helped pin down the distance from Earth to the Sun.',
+          missionNote: 'First asteroid orbited by a spacecraft (2000) and first soft-landed on (NASA NEAR Shoemaker, February 12, 2001).',
+          jplUrl: 'https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=433',
+          approaches: [
+            { date: '2001-02-12', distAu: 2.1, ld: 817, note: 'NEAR Shoemaker historic landing' }
+          ]
+        },
+        {
+          id: 'phaethon', name: '3200 Phaethon', alt: '1983 TB · Geminids', type: 'meteor', category: 'Apollo · PHA · Meteor Parent',
+          a: 1.2714, e: 0.88990, i: 22.260, omega: 265.22, w: 322.19, M0: 313.94, epoch: 2458000.5, period: 523.6,
+          qAu: 0.1400, QAu: 2.4028, avgSpeedKms: 19.9,
+          diamKm: 5.8, magH: 14.6, spectral: 'F-type (active asteroid)', rotation: '3.604 h', albedo: '0.107',
+          obsArc: '12,941 d (35.43 yr)',
+          discovered: '1983-10-11', discoverer: 'Simon Green & John K. Davies (IRAS spacecraft)',
+          color: '#a78bfa', moidAu: 0.01955, meteorShower: 'Geminids (Peak ~Dec 14)',
+          desc: 'An extreme sun-grazing asteroid whose perihelion drops to just 0.14 AU — less than half Mercury\'s distance. Intense solar heating fractures its rock surface, shedding dust that produces the annual Geminids meteor shower.',
+          missionNote: 'First asteroid ever discovered using images from a spacecraft (IRAS, 1983). Arecibo radar imaged it closely during its Dec 2017 pass.',
+          jplUrl: 'https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=3200',
+          approaches: [
+            { date: '2017-12-16', distAu: 0.0689, ld: 26.8, note: 'Arecibo radar imaging flyby' },
+            { date: '2093-12-14', distAu: 0.0198, ld: 7.71, note: 'Predicted close Geminid-day pass' }
+          ]
+        },
+        {
+          id: 'ceres', name: '1 Ceres', alt: 'Dwarf Planet', type: 'belt', category: 'Dwarf Planet · Main Belt',
+          a: 2.77, e: 0.0785, i: 10.6, omega: 80.3, w: 73.6, M0: 291.4, epoch: 2459600.5, period: 1680.0,
+          qAu: 2.55, QAu: 2.98, avgSpeedKms: 17.9,
+          diamKm: 939.44, magH: 3.34, spectral: 'G / C-type', rotation: '9.074 h', density: '2.162 g/cm³',
+          mass: '9.384 × 10²⁰ kg', albedo: '0.097',
+          discovered: '1801-01-01', discoverer: 'Giuseppe Piazzi (Palermo Observatory)',
+          color: '#34d399', moidAu: 1.55,
+          desc: 'The largest body in the Main Asteroid Belt and the only recognized dwarf planet inside Neptune\'s orbit. Ceres holds about 39% of the Main Belt\'s total mass.',
+          missionNote: 'Mapped in high detail from orbit by NASA\'s Dawn spacecraft beginning in 2015, revealing bright salt deposits inside craters.',
+          jplUrl: 'https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=1',
+          approaches: []
+        },
+        {
+          id: 'pallas', name: '2 Pallas', alt: 'Main Belt', type: 'belt', category: 'Main Belt (High Inclination)',
+          a: 2.77, e: 0.2302, i: 34.93, omega: 172.9, w: 310.9, M0: 40.6, epoch: 2453300.5, period: 1684.0,
+          qAu: 2.13, QAu: 3.41,
+          diamKm: 511.0, magH: 4.12, spectral: 'B-type', rotation: '7.813 h', density: '2.92 g/cm³',
+          mass: '2.042 × 10²⁰ kg', albedo: '0.12–0.17', obsArc: '219 yr',
+          discovered: '1802-03-28', discoverer: 'Heinrich Wilhelm Olbers',
+          color: '#2dd4bf', moidAu: 1.2,
+          desc: 'Second asteroid ever discovered and one of the largest main-belt bodies. Notable for its steeply tilted 34.93° orbit relative to the ecliptic plane.',
+          missionNote: 'Its orbit was first calculated by mathematician Carl Friedrich Gauss.',
+          jplUrl: 'https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=2',
+          approaches: []
+        },
+        {
+          id: 'halley', name: '1P/Halley', alt: "Halley's Comet", type: 'comet', category: 'Periodic Comet (Retrograde)',
+          a: 17.737, e: 0.96658, i: 161.96, omega: 59.396, w: 112.05, M0: 0.07323, epoch: 2474040.5, period: 27509.1,
+          qAu: 0.5928, QAu: 35.14,
+          diamKm: 11.0, magH: 5.5, spectral: 'Icy/Dusty Nucleus', density: '0.55 g/cm³',
+          mass: '2.2 × 10¹⁴ kg', albedo: '0.04', obsArc: '2,243 yr', precovery: '240 BC',
+          discovered: '1758-12-25', discoverer: 'Edmond Halley (periodicity predicted 1705)',
+          color: '#38bdf8', moidAu: 0.075, meteorShower: 'Eta Aquariids & Orionids',
+          desc: 'The only known short-period comet reliably visible to the naked eye from Earth, documented in historical chronicles since at least 240 BC. Travels retrograde on an elongated 75-year ellipse extending beyond Neptune.',
+          missionNote: 'First comet closely imaged by spacecraft: ESA\'s Giotto and Soviet Vega 1 & 2 probes flew past its nucleus in March 1986.',
+          jplUrl: 'https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=1P',
+          approaches: [
+            { date: '1986-02-08', distAu: 0.587, ld: 228, note: '1986 perihelion (Giotto & Vega flybys)' },
+            { date: '2061-07-28', distAu: 0.478, ld: 186, note: 'Next perihelion return' },
+            { date: '2134-05-07', distAu: 0.092, ld: 35.8, note: 'Bright close Earth pass (mag −2.0)' }
+          ]
+        },
+        {
+          id: '67p', name: '67P/Churyumov–Gerasimenko', alt: 'Rosetta Target', type: 'comet', category: 'Jupiter-Family Comet',
+          a: 3.457, e: 0.64989, i: 7.11, omega: 50.14, w: 12.79, M0: 73.57, epoch: 2460000.5, period: 2348.5,
+          qAu: 1.210, QAu: 5.704,
+          diamKm: 4.1, magH: 11.4, spectral: 'Bilobate Comet', density: '0.533 g/cm³',
+          mass: '9.982 × 10¹² kg',
+          discovered: '1969-09-20', discoverer: 'Klim Churyumov & Svetlana Gerasimenko',
+          color: '#60a5fa', moidAu: 0.25,
+          desc: 'Distinctive two-lobed ("duck-shaped") periodic comet whose orbit is shaped by Jupiter\'s gravity. Completes one trip around the Sun roughly every 6.4 years.',
+          missionNote: 'Orbited for over two years by ESA\'s Rosetta spacecraft, which deployed the Philae lander onto its surface in November 2014.',
+          jplUrl: 'https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=67P',
+          approaches: [
+            { date: '2021-11-02', distAu: 0.42, ld: 163, note: 'Recent perihelion passage' },
+            { date: '2028-04-09', distAu: 0.62, ld: 241, note: 'Upcoming perihelion passage' }
+          ]
+        },
+        {
+          id: 'swift-tuttle', name: '109P/Swift–Tuttle', alt: 'Perseids Parent', type: 'meteor', category: 'Periodic Comet · Meteor Parent',
+          a: 26.09, e: 0.964, i: 113.45, omega: 139.4, w: 153.0, M0: 0.0, epoch: 2448960.5, period: 48680.0,
+          qAu: 0.958,
+          diamKm: 26.0, magH: 4.5, spectral: 'Icy/Dusty Nucleus', rotation: '67.3 h', obsArc: '2,064 yr',
+          discovered: '1862-07-16', discoverer: 'Lewis Swift & Horace Parnell Tuttle',
+          color: '#818cf8', moidAu: 0.0009, meteorShower: 'Perseids (Peak ~Aug 12–13)',
+          desc: 'Massive 26 km periodic comet and parent body of the famous Perseid meteor shower every August. Its highly inclined orbit returns to the inner Solar System roughly every 133 years.',
+          missionNote: 'Rediscovered in 1992 after a 130-year absence; next closest Earth pass occurs on August 5, 2126 (~59.7 LD).',
+          jplUrl: 'https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=109P',
+          approaches: [
+            { date: '1992-12-12', distAu: 1.18, ld: 459, note: 'Most recent perihelion' },
+            { date: '2126-08-05', distAu: 0.15337, ld: 59.69, note: 'Next close Earth approach' }
+          ]
+        }
+      ];
+
+      // ============================================================
+      // STATE
+      // ============================================================
+      const state = {
+        scaleMode: 'compact', // 'compact' | 'true'
+        showOrbits: true,
+        showLabels: true,
+        showMissions: true,
+        audioEnabled: false,
+        lastBirthdayPayload: null,
+        playing: true,
+        simRateSecPerSec: 604800, // 1 week/s
+        simJD: dateToJD(new Date()),
+        selectedId: 'apophis',
+        focusId: 'sun',
+        filter: 'all',
+        sort: 'featured',
+        search: '',
+        calTab: 'upcoming',
+        calYear: 2029,
+        apiKey: safeGetStorage('sde_nasa_key', 'DEMO_KEY'),
+        liveBodies: [],
+        liveStatus: 'syncing',
+        allBodies: [],
+        catalogOpen: window.innerWidth > 900,
+        inspectorOpen: window.innerWidth > 900
+      };
+
+      function getNextUpcomingApproach(body) {
+        const today = getTodayStr();
+        const future = (body.approaches || []).filter(ap => ap.date >= today).sort((a, b) => a.date.localeCompare(b.date));
+        return future[0] || null;
+      }
+
+      function mapDistanceAU(rAu) {
+        if (state.scaleMode === 'true') return rAu * 18;
+        return Math.pow(rAu, 0.56) * 26;
+      }
+
+      function solveKepler(M, e) {
+        let E = e < 0.8 ? M : Math.PI;
+        for (let k = 0; k < 10; k++) {
+          const dE = (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+          E -= dE;
+          if (Math.abs(dE) < 1e-7) break;
+        }
+        return E;
+      }
+
+      // Verified public-domain NASA/ESA/JPL/Wikimedia observation photos + Wikipedia REST fallback titles
+      const OBJECT_MEDIA = {
+        mercury: { wikiTitle: 'Mercury_(planet)', defaultCredit: 'NASA/Johns Hopkins APL/Carnegie · MESSENGER' },
+        venus: { wikiTitle: 'Venus', defaultCredit: 'NASA/JPL-Caltech · Mariner 10 / Akatsuki' },
+        earth: { wikiTitle: 'Earth', defaultCredit: 'NASA · Apollo 17 Blue Marble / DSCOVR' },
+        mars: { wikiTitle: 'Mars', defaultCredit: 'NASA/JPL-Caltech · Viking / MRO' },
+        jupiter: { wikiTitle: 'Jupiter', defaultCredit: 'NASA/ESA/A. Simon · Hubble' },
+        saturn: { wikiTitle: 'Saturn', defaultCredit: 'NASA/JPL-Caltech/SSI · Cassini' },
+        uranus: { wikiTitle: 'Uranus', defaultCredit: 'NASA/JPL-Caltech · Voyager 2' },
+        neptune: { wikiTitle: 'Neptune', defaultCredit: 'NASA/JPL-Caltech · Voyager 2' },
+        apophis: {
+          imageUrl: 'https://photojournal.jpl.nasa.gov/figures/PIA24168_fig1.jpg',
+          credit: 'NASA/JPL-Caltech · NSF/AUI/GBO (Radar, Mar 2021)',
+          wikiTitle: '99942_Apophis',
+          kind: 'Radar Observations'
+        },
+        '2024yr4': {
+          imageUrl: 'https://cdn.esawebb.org/archives/images/large/2024YR4.jpg',
+          credit: 'NASA/ESA/CSA/STScI, A. Rivkin (JHU APL) · CC BY 4.0',
+          wikiTitle: '2024_YR4',
+          kind: 'JWST NIRCam & MIRI'
+        },
+        bennu: {
+          imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/7/77/Bennu_mosaic_OSIRIS-REx.jpg',
+          credit: 'NASA/Goddard/Univ. of Arizona · OSIRIS-REx',
+          wikiTitle: '101955_Bennu',
+          kind: 'Spacecraft Mosaic'
+        },
+        ryugu: {
+          imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/f/f4/Ryugu_rotation.gif',
+          credit: 'JAXA/Univ. of Tokyo · Hayabusa2',
+          wikiTitle: '162173_Ryugu',
+          kind: 'Rotation Sequence'
+        },
+        eros: {
+          wikiTitle: '433_Eros',
+          defaultCredit: 'NASA/JHUAPL · NEAR Shoemaker',
+          kind: 'Spacecraft Photo'
+        },
+        phaethon: {
+          imageUrl: 'https://d2pn8kiwq2w21t.cloudfront.net/original_images/imagesasteroid20171222PIA22185-16.jpg',
+          credit: 'NASA/JPL-Caltech · Arecibo Radar (Dec 2017)',
+          wikiTitle: '3200_Phaethon',
+          kind: 'Radar Observations'
+        },
+        ceres: {
+          imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/5/58/Ceres_-RC3-Haulani_Crater%2822381131691%29.jpg',
+          credit: 'NASA/JPL-Caltech/UCLA/MPS/DLR/IDA · Dawn',
+          wikiTitle: 'Ceres_(dwarf_planet)',
+          kind: 'Spacecraft Photo'
+        },
+        pallas: {
+          wikiTitle: '2_Pallas',
+          defaultCredit: 'ESO/M. Marsset et al. · VLT-SPHERE',
+          kind: 'Adaptive Optics Photo'
+        },
+        halley: {
+          wikiTitle: "Halley's_Comet",
+          defaultCredit: 'ESA/MPS Giotto · 1986 Apparition',
+          kind: 'Telescope / Probe Photo'
+        },
+        '67p': {
+          imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/3/32/Comet_67P_on_31_January_2015_-_NAVCAM.jpg',
+          credit: 'ESA/Rosetta/NavCam · CC BY-SA 3.0 IGO',
+          wikiTitle: '67P/Churyumov%E2%80%93Gerasimenko',
+          kind: 'Spacecraft Photo'
+        },
+        'swift-tuttle': {
+          wikiTitle: 'Comet_Swift%E2%80%93Tuttle',
+          defaultCredit: 'Landessternwarte Heidelberg-Königstuhl (1992)',
+          kind: 'Observatory Plate'
+        }
+      };
+
+      const wikiPhotoCache = {};
+      function openPhotoLightbox(title, src, credit) {
+        const modal = document.getElementById('modal-photo-lightbox');
+        const img = document.getElementById('lightbox-img');
+        const t = document.getElementById('lightbox-title');
+        const c = document.getElementById('lightbox-credit');
+        if (!modal || !img || !src) return;
+        t.textContent = title || 'Actual Observation Photo';
+        c.textContent = credit || '';
+        img.src = src;
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+      function closePhotoLightbox() {
+        const modal = document.getElementById('modal-photo-lightbox');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+      async function fetchWikiPhoto(wikiTitle) {
+        if (!wikiTitle) return null;
+        if (wikiPhotoCache[wikiTitle] !== undefined) return wikiPhotoCache[wikiTitle];
+        try {
+          const res = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${wikiTitle}?redirect=true`);
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const data = await res.json();
+          const url = (data.thumbnail && data.thumbnail.source) || (data.originalimage && data.originalimage.source) || null;
+          const fullUrl = (data.originalimage && data.originalimage.source) || url;
+          const out = url ? { url, fullUrl, credit: data.description ? `Wikimedia Commons · ${data.description}` : 'Wikimedia Commons' } : null;
+          wikiPhotoCache[wikiTitle] = out;
+          return out;
+        } catch (err) {
+          wikiPhotoCache[wikiTitle] = null;
+          return null;
+        }
+      }
+      function loadInspectorPhoto(b) {
+        const wrap = document.getElementById('insp-photo-wrap');
+        const img = document.getElementById('insp-photo-img');
+        const creditEl = document.getElementById('insp-photo-credit');
+        const statusEl = document.getElementById('insp-photo-status');
+        const badgeEl = document.getElementById('insp-photo-kind');
+        if (!wrap || !img || !b) return;
+
+        const media = OBJECT_MEDIA[b.id];
+        if (!media) {
+          statusEl.textContent = 'No spacecraft photo yet — tracked via ground radar & optical surveys.';
+          statusEl.classList.remove('hidden');
+          img.classList.add('hidden');
+          return;
+        }
+
+        const applySrc = (src, fullSrc, credit, kind) => {
+          if (state.selectedId !== b.id) return; // guard against fast switching
+          img.onload = () => {
+            if (state.selectedId !== b.id) return;
+            statusEl.classList.add('hidden');
+            img.classList.remove('hidden');
+          };
+          img.onerror = async () => {
+            // If direct URL failed and we haven't tried Wikipedia fallback yet
+            if (!img.dataset.triedWiki && media.wikiTitle) {
+              img.dataset.triedWiki = '1';
+              const wp = await fetchWikiPhoto(media.wikiTitle);
+              if (wp && wp.url && state.selectedId === b.id) {
+                applySrc(wp.url, wp.fullUrl, media.credit || media.defaultCredit || wp.credit, media.kind || 'Actual Photo');
+                return;
+              }
+            }
+            if (state.selectedId === b.id) {
+              img.classList.add('hidden');
+              statusEl.textContent = 'Observation photo unavailable right now (network blocked or offline).';
+              statusEl.classList.remove('hidden');
+            }
+          };
+          img.src = src;
+          img.dataset.fullSrc = fullSrc || src;
+          img.dataset.credit = credit || '';
+          img.dataset.title = b.name;
+          if (creditEl) creditEl.textContent = credit || '';
+          if (badgeEl && kind) badgeEl.textContent = kind;
+          wrap.onclick = () => {
+            if (!img.classList.contains('hidden') && img.src) {
+              openPhotoLightbox(b.name, img.dataset.fullSrc || img.src, img.dataset.credit || '');
+            }
+          };
+        };
+
+        if (media.imageUrl) {
+          applySrc(media.imageUrl, media.imageUrl, media.credit, media.kind || 'Actual Photo');
+        } else if (media.wikiTitle) {
+          statusEl.textContent = 'Loading real observation photo…';
+          statusEl.classList.remove('hidden');
+          img.classList.add('hidden');
+          if (badgeEl) badgeEl.textContent = media.kind || 'Actual Photo';
+          if (creditEl) creditEl.textContent = media.defaultCredit || '';
+          img.dataset.triedWiki = '1';
+          fetchWikiPhoto(media.wikiTitle).then(wp => {
+            if (state.selectedId !== b.id) return;
+            if (wp && wp.url) {
+              applySrc(wp.url, wp.fullUrl, media.defaultCredit || wp.credit, media.kind || 'Actual Photo');
+            } else {
+              statusEl.textContent = 'Observation photo unavailable right now.';
+              statusEl.classList.remove('hidden');
+            }
+          });
+        }
+      }
+
+      function getHeliocentricAU(body, jd) {
+        const n = TWO_PI / body.period;
+        let M = (body.M0 * DEG) + n * (jd - body.epoch);
+        M = ((M % TWO_PI) + TWO_PI) % TWO_PI;
+        const E = solveKepler(M, body.e);
+        const xOrb = body.a * (Math.cos(E) - body.e);
+        const yOrb = body.a * Math.sqrt(1 - body.e * body.e) * Math.sin(E);
+
+        const w = body.w * DEG, O = body.omega * DEG, inc = body.i * DEG;
+        const cosw = Math.cos(w), sinw = Math.sin(w);
+        const cosO = Math.cos(O), sinO = Math.sin(O);
+        const cosi = Math.cos(inc), sini = Math.sin(inc);
+
+        const x = (cosO * cosw - sinO * sinw * cosi) * xOrb + (-cosO * sinw - sinO * cosw * cosi) * yOrb;
+        const y = (sinO * cosw + cosO * sinw * cosi) * xOrb + (-sinO * sinw + cosO * cosw * cosi) * yOrb;
+        const z = (sinw * sini) * xOrb + (cosw * sini) * yOrb;
+        return { x, y: z, z: -y, r: Math.sqrt(x * x + y * y + z * z) };
+      }
+
+      function auToScene(posAU) {
+        const r = posAU.r || 1e-9;
+        const s = mapDistanceAU(r) / r;
+        return new THREE.Vector3(posAU.x * s, posAU.y * s, posAU.z * s);
+      }
+
+      // ============================================================
+      // PROCEDURAL CANVAS TEXTURES (Realistic Visual Mode Only)
+      // ============================================================
+      function makeNoiseCanvas(w, h, baseHex, accents, bands = false, craters = false) {
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = baseHex;
+        ctx.fillRect(0, 0, w, h);
+        if (bands) {
+          for (let y = 0; y < h; y += 2) {
+            const t = Math.sin(y * 0.09) * 0.5 + Math.cos(y * 0.03) * 0.5;
+            ctx.fillStyle = accents[Math.floor(((t + 1) * 0.5) * (accents.length - 1)) % accents.length];
+            ctx.globalAlpha = 0.35 + Math.random() * 0.25;
+            ctx.fillRect(0, y, w, 2 + Math.random() * 4);
+          }
+          ctx.globalAlpha = 1;
+        } else {
+          for (let i = 0; i < 650; i++) {
+            const rx = Math.random() * w, ry = Math.random() * h;
+            const rad = 2 + Math.random() * (craters ? 14 : 26);
+            ctx.fillStyle = accents[i % accents.length];
+            ctx.globalAlpha = craters ? 0.16 + Math.random() * 0.18 : 0.12 + Math.random() * 0.14;
+            ctx.beginPath(); ctx.arc(rx, ry, rad, 0, TWO_PI); ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+        }
+        return new THREE.CanvasTexture(c);
+      }
+
+      function makeEarthTexture() {
+        const c = document.createElement('canvas');
+        c.width = 512; c.height = 256;
+        const ctx = c.getContext('2d');
+        const g = ctx.createLinearGradient(0, 0, 0, 256);
+        g.addColorStop(0, '#123e75'); g.addColorStop(0.5, '#0c4a8a'); g.addColorStop(1, '#123e75');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, 512, 256);
+        [[110,82,52,34],[140,148,28,42],[250,74,46,26],[265,132,38,48],[355,86,68,38],[412,164,34,22]].forEach(([x,y,rx,ry]) => {
+          ctx.fillStyle = '#2d6a4f'; ctx.beginPath(); ctx.ellipse(x,y,rx,ry,0.25,0,TWO_PI); ctx.fill();
+          ctx.fillStyle = '#52b788'; ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.ellipse(x-6,y-4,rx*0.65,ry*0.6,-0.1,0,TWO_PI); ctx.fill(); ctx.globalAlpha = 1;
+        });
+        ctx.fillStyle = 'rgba(241,245,249,0.85)'; ctx.fillRect(0,0,512,18); ctx.fillRect(0,238,512,18);
+        for (let i = 0; i < 85; i++) {
+          ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.beginPath();
+          ctx.ellipse(Math.random()*512, 20+Math.random()*216, 12+Math.random()*28, 4+Math.random()*6, 0, 0, TWO_PI); ctx.fill();
+        }
+        return new THREE.CanvasTexture(c);
+      }
+
+      function makeGlowTexture(innerColor, outerColor) {
+        const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+        const ctx = c.getContext('2d');
+        const g = ctx.createRadialGradient(64,64,2,64,64,64);
+        g.addColorStop(0, innerColor); g.addColorStop(0.28, outerColor); g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g; ctx.fillRect(0,0,128,128);
+        return new THREE.CanvasTexture(c);
+      }
+
+      function makeSaturnRingTexture() {
+        const c = document.createElement('canvas'); c.width = 256; c.height = 32;
+        const ctx = c.getContext('2d');
+        const grad = ctx.createLinearGradient(0,0,256,0);
+        grad.addColorStop(0.0,'rgba(200,180,140,0)'); grad.addColorStop(0.18,'rgba(220,198,155,0.65)');
+        grad.addColorStop(0.45,'rgba(240,224,185,0.85)'); grad.addColorStop(0.55,'rgba(110,95,72,0.12)');
+        grad.addColorStop(0.65,'rgba(215,192,150,0.72)'); grad.addColorStop(0.9,'rgba(180,160,120,0.35)');
+        grad.addColorStop(1.0,'rgba(180,160,120,0)');
+        ctx.fillStyle = grad; ctx.fillRect(0,0,256,32);
+        return new THREE.CanvasTexture(c);
+      }
+
+      // ============================================================
+      // THREE.JS SCENE
+      // ============================================================
+      const canvas = document.getElementById('scene-canvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x03050a);
+      const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 4000);
+
+      scene.add(new THREE.AmbientLight(0x334155, 0.72));
+      const sunLight = new THREE.PointLight(0xfff5dc, 2.25, 650, 0.35);
+      scene.add(sunLight);
+
+      // Spectral starfield
+      const starGeo = new THREE.BufferGeometry();
+      const starCount = 3400;
+      const starPos = new Float32Array(starCount * 3);
+      const starCol = new Float32Array(starCount * 3);
+      const starPalette = [new THREE.Color(0xffffff), new THREE.Color(0xdbeafe), new THREE.Color(0xfef3c7), new THREE.Color(0xbae6fd)];
+      for (let i = 0; i < starCount; i++) {
+        const rad = 520 + Math.random() * 900, theta = Math.random() * TWO_PI, phi = Math.acos(2 * Math.random() - 1);
+        starPos[i*3] = rad*Math.sin(phi)*Math.cos(theta);
+        starPos[i*3+1] = rad*Math.cos(phi);
+        starPos[i*3+2] = rad*Math.sin(phi)*Math.sin(theta);
+        const col = starPalette[i % starPalette.length], dim = 0.55 + Math.random() * 0.45;
+        starCol[i*3] = col.r*dim; starCol[i*3+1] = col.g*dim; starCol[i*3+2] = col.b*dim;
+      }
+      starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+      starGeo.setAttribute('color', new THREE.BufferAttribute(starCol, 3));
+      scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ size: 1.5, vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false })));
+
+      // Sun
+      const sunGroup = new THREE.Group();
+      sunGroup.add(new THREE.Mesh(new THREE.SphereGeometry(3.3, 36, 36), new THREE.MeshBasicMaterial({ map: makeNoiseCanvas(256, 128, '#f59e0b', ['#fde047', '#fb923c', '#fef08a', '#ea580c']) })));
+      const sunCorona = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: makeGlowTexture('rgba(255,248,200,0.95)', 'rgba(251,146,60,0.38)'),
+        blending: THREE.AdditiveBlending, depthWrite: false
+      }));
+      sunCorona.scale.set(22, 22, 1);
+      sunGroup.add(sunCorona);
+      scene.add(sunGroup);
+
+      // Main Asteroid Belt (InstancedMesh)
+      const BELT_COUNT = 1500;
+      const beltMesh = new THREE.InstancedMesh(
+        new THREE.DodecahedronGeometry(0.14, 0),
+        new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.9, metalness: 0.15 }),
+        BELT_COUNT
+      );
+      const beltData = Array.from({ length: BELT_COUNT }, () => ({
+        a: 2.15 + Math.random() * 1.15, ang: Math.random() * TWO_PI,
+        y: (Math.random() - 0.5) * 0.28, s: 0.5 + Math.random() * 1.8, speed: 0.00018 + Math.random() * 0.00012
+      }));
+      scene.add(beltMesh);
+      const dummy = new THREE.Object3D();
+
+      function updateAsteroidBelt(dt) {
+        for (let i = 0; i < BELT_COUNT; i++) {
+          const b = beltData[i];
+          if (state.playing) b.ang += b.speed * dt * (Math.abs(state.simRateSecPerSec) > 86400 ? 1 : 0.05);
+          const r = mapDistanceAU(b.a);
+          dummy.position.set(Math.cos(b.ang) * r, b.y * (state.scaleMode === 'true' ? 14 : 5), Math.sin(b.ang) * r);
+          dummy.scale.setScalar(b.s); dummy.rotation.set(b.ang * 0.7, b.ang * 1.1, 0); dummy.updateMatrix();
+          beltMesh.setMatrixAt(i, dummy.matrix);
+        }
+        beltMesh.instanceMatrix.needsUpdate = true;
+      }
+
+      const bodyObjects = new Map();
+      const labelLayer = document.getElementById('label-layer');
+      const interactiveMeshes = [];
+
+      function buildOrbitGeometry(body) {
+        const pts = [], segs = body.e > 0.7 ? 240 : 128;
+        for (let k = 0; k <= segs; k++) {
+          pts.push(auToScene(getHeliocentricAU(body, body.epoch + (k / segs) * body.period)));
+        }
+        return new THREE.BufferGeometry().setFromPoints(pts);
+      }
+
+      function createPlanetRealMaterial(p) {
+        if (p.id === 'earth') return new THREE.MeshStandardMaterial({ map: makeEarthTexture(), roughness: 0.72, metalness: 0.08 });
+        if (p.id === 'jupiter') return new THREE.MeshStandardMaterial({ map: makeNoiseCanvas(256, 128, '#c89b6e', ['#e2b98a', '#9c6644', '#f3dfc1', '#a47148'], true), roughness: 0.75 });
+        if (p.id === 'saturn') return new THREE.MeshStandardMaterial({ map: makeNoiseCanvas(256, 128, '#e2c98e', ['#f4e4bc', '#cbb079', '#d8be82', '#baa068'], true), roughness: 0.78 });
+        if (p.id === 'mars') return new THREE.MeshStandardMaterial({ map: makeNoiseCanvas(256, 128, '#b4532a', ['#d97742', '#7c2d12', '#c2410c'], false, true), roughness: 0.9 });
+        if (p.id === 'mercury') return new THREE.MeshStandardMaterial({ map: makeNoiseCanvas(256, 128, '#71717a', ['#52525b', '#a1a1aa', '#3f3f46'], false, true), roughness: 0.95 });
+        if (p.id === 'venus') return new THREE.MeshStandardMaterial({ map: makeNoiseCanvas(256, 128, '#d4a359', ['#f2d29b', '#b8863f', '#e5b869'], true), roughness: 0.72 });
+        if (p.id === 'uranus') return new THREE.MeshStandardMaterial({ map: makeNoiseCanvas(256, 128, '#7dd3fc', ['#bae6fd', '#38bdf8', '#99f6e4'], true), roughness: 0.6 });
+        return new THREE.MeshStandardMaterial({ map: makeNoiseCanvas(256, 128, '#2563eb', ['#3b82f6', '#1d4ed8', '#60a5fa'], true), roughness: 0.6 });
+      }
+
+      function addBodyToScene(body) {
+        if (bodyObjects.has(body.id)) return;
+        const group = new THREE.Group();
+        let mesh, tail = null;
+
+        if (body.type === 'planet') {
+          mesh = new THREE.Mesh(new THREE.SphereGeometry(body.radiusVis, 32, 32), createPlanetRealMaterial(body));
+          group.add(mesh);
+          if (body.id === 'earth') {
+            const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeGlowTexture('rgba(56,189,248,0.4)', 'rgba(14,165,233,0.12)'), blending: THREE.AdditiveBlending, depthWrite: false }));
+            halo.scale.set(body.radiusVis * 3.1, body.radiusVis * 3.1, 1); group.add(halo);
+          }
+          if (body.rings) {
+            const ring = new THREE.Mesh(
+              new THREE.RingGeometry(body.radiusVis * 1.35, body.radiusVis * 2.35, 64),
+              new THREE.MeshBasicMaterial({ map: makeSaturnRingTexture(), side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+            );
+            ring.rotation.x = Math.PI / 2.25; group.add(ring);
+          }
+        } else {
+          const baseRad = body.type === 'comet' ? 0.55 : body.type === 'belt' ? 0.45 : body.isLive ? 0.28 : 0.36;
+          mesh = new THREE.Mesh(
+            body.type === 'comet' ? new THREE.SphereGeometry(baseRad, 14, 14) : new THREE.DodecahedronGeometry(baseRad, 1),
+            new THREE.MeshStandardMaterial({ color: body.color || '#fbbf24', emissive: body.color || '#fbbf24', emissiveIntensity: body.type === 'pha' ? 0.45 : 0.28, roughness: 0.78, metalness: 0.15 })
+          );
+          group.add(mesh);
+          const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeGlowTexture(body.color || '#fbbf24', 'rgba(0,0,0,0)'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.8 }));
+          glow.scale.set(body.isLive ? 2.1 : 2.9, body.isLive ? 2.1 : 2.9, 1); group.add(glow);
+
+          if (body.type === 'comet' || body.meteorShower) {
+            const tailGeo = new THREE.ConeGeometry(0.45, 7.5, 16, 1, true);
+            tailGeo.translate(0, 3.75, 0); tailGeo.rotateX(Math.PI / 2);
+            tail = new THREE.Mesh(tailGeo, new THREE.MeshBasicMaterial({ color: body.type === 'comet' ? 0x7dd3fc : 0xa78bfa, transparent: true, opacity: 0.38, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+            group.add(tail);
+          }
+        }
+
+        mesh.userData.bodyId = body.id;
+        interactiveMeshes.push(mesh);
+        scene.add(group);
+
+        const orbitLine = new THREE.Line(buildOrbitGeometry(body), new THREE.LineBasicMaterial({
+          color: body.type === 'planet' ? 0x64748b : (body.color || '#fbbf24'),
+          transparent: true, opacity: body.type === 'planet' ? 0.30 : (body.isLive ? 0.25 : 0.45)
+        }));
+        orbitLine.visible = state.showOrbits;
+        scene.add(orbitLine);
+
+        const labelEl = document.createElement('div');
+        labelEl.className = `obj-label ${body.type === 'planet' ? 'planet' : ''}`;
+        labelEl.innerHTML = `<span class="dot" style="background:#e4e4e7"></span><span>${body.name}</span>`;
+        labelEl.addEventListener('click', (e) => { e.stopPropagation(); selectBody(body.id, true); });
+        labelLayer.appendChild(labelEl);
+
+        bodyObjects.set(body.id, { body, group, mesh, orbitLine, tail, labelEl });
+      }
+
+      function rebuildAllOrbits() {
+        bodyObjects.forEach(entry => {
+          entry.orbitLine.geometry.dispose();
+          entry.orbitLine.geometry = buildOrbitGeometry(entry.body);
+        });
+      }
+
+      // ============================================================
+      // SPACECRAFT MISSION TRAJECTORY OVERLAYS (Earth -> Target)
+      // ============================================================
+      const MISSIONS = [
+        { id: 'osiris-rex', name: 'OSIRIS-REx', targetId: 'bennu', note: 'Sample returned Sep 2023' },
+        { id: 'hayabusa2', name: 'Hayabusa2', targetId: 'ryugu', note: 'Sample returned Dec 2020' },
+        { id: 'rosetta', name: 'Rosetta', targetId: '67p', note: 'Orbited & landed Nov 2014' },
+        { id: 'near', name: 'NEAR Shoemaker', targetId: 'eros', note: 'First asteroid landing Feb 2001' },
+        { id: 'osiris-apex', name: 'OSIRIS-APEX', targetId: 'apophis', note: 'Post-2029 flyby rendezvous' }
+      ];
+      const missionGroup = new THREE.Group();
+      scene.add(missionGroup);
+      const missionArcs = MISSIONS.map(m => {
+        const geo = new THREE.BufferGeometry();
+        const mat = new THREE.LineDashedMaterial({ color: 0xe4e4e7, dashSize: 1.2, gapSize: 0.9, transparent: true, opacity: 0.42 });
+        const line = new THREE.Line(geo, mat);
+        missionGroup.add(line);
+        return { mission: m, line };
+      });
+
+      function updateMissionArcs() {
+        missionGroup.visible = state.showMissions;
+        if (!state.showMissions) return;
+        const earthEntry = bodyObjects.get('earth');
+        if (!earthEntry) return;
+        const p0 = earthEntry.group.position;
+        missionArcs.forEach(({ mission, line }) => {
+          const target = bodyObjects.get(mission.targetId);
+          if (!target) { line.visible = false; return; }
+          line.visible = true;
+          const p2 = target.group.position;
+          const mid = p0.clone().lerp(p2, 0.5);
+          mid.y += Math.min(18, Math.max(4, p0.distanceTo(p2) * 0.24));
+          const curve = new THREE.QuadraticBezierCurve3(p0.clone(), mid, p2.clone());
+          line.geometry.dispose();
+          line.geometry = new THREE.BufferGeometry().setFromPoints(curve.getPoints(32));
+          line.computeLineDistances();
+          line.material.opacity = (state.selectedId === mission.targetId) ? 0.85 : 0.30;
+        });
+      }
+
+      // ============================================================
+      // WEB AUDIO API: DEEP-SPACE AMBIENCE & UI CLICKS (Muted by default)
+      // ============================================================
+      let audioCtx = null, droneGain = null;
+      function toggleAudioAmbience() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) { showToast('Audio not supported in this browser'); return; }
+          audioCtx = new AC();
+          droneGain = audioCtx.createGain();
+          droneGain.gain.value = 0;
+          const filter = audioCtx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.value = 210;
+          [55, 82.41, 110.2].forEach((freq, i) => {
+            const osc = audioCtx.createOscillator();
+            osc.type = i === 0 ? 'sine' : 'triangle';
+            osc.frequency.value = freq;
+            const g = audioCtx.createGain();
+            g.gain.value = i === 0 ? 0.35 : 0.12;
+            osc.connect(g); g.connect(filter);
+            osc.start();
+          });
+          filter.connect(droneGain);
+          droneGain.connect(audioCtx.destination);
+        }
+        state.audioEnabled = !state.audioEnabled;
+        if (state.audioEnabled) {
+          audioCtx.resume();
+          droneGain.gain.setTargetAtTime(0.14, audioCtx.currentTime, 0.35);
+          showToast('Space ambience on');
+        } else {
+          droneGain.gain.setTargetAtTime(0.0, audioCtx.currentTime, 0.25);
+          showToast('Space ambience muted');
+        }
+        const btn = document.getElementById('btn-toggle-audio');
+        const icon = document.getElementById('audio-icon');
+        btn.classList.toggle('active', state.audioEnabled);
+        icon.setAttribute('data-lucide', state.audioEnabled ? 'volume-2' : 'volume-x');
+        lucide.createIcons();
+      }
+      function playClickTone(freq = 640) {
+        if (!state.audioEnabled || !audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = 'sine'; osc.frequency.value = freq;
+        g.gain.setValueAtTime(0.035, audioCtx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.08);
+        osc.connect(g); g.connect(audioCtx.destination);
+        osc.start(); osc.stop(audioCtx.currentTime + 0.09);
+      }
+
+      // ============================================================
+      // CAMERA CONTROLS
+      // ============================================================
+      const camCtrl = {
+        theta: 0.65, phi: 1.08, radius: 112, targetRadius: 112,
+        targetPos: new THREE.Vector3(0, 0, 0), currentPos: new THREE.Vector3(0, 0, 0),
+        dragging: false, lastX: 0, lastY: 0, pinchDist: 0, moved: false
+      };
+      canvas.addEventListener('pointerdown', (e) => {
+        camCtrl.dragging = true; camCtrl.moved = false; camCtrl.lastX = e.clientX; camCtrl.lastY = e.clientY;
+        canvas.setPointerCapture(e.pointerId);
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        if (!camCtrl.dragging) return;
+        const dx = e.clientX - camCtrl.lastX, dy = e.clientY - camCtrl.lastY;
+        if (Math.abs(dx) + Math.abs(dy) > 3) camCtrl.moved = true;
+        camCtrl.theta -= dx * 0.0062; camCtrl.phi = clamp(camCtrl.phi - dy * 0.0055, 0.08, Math.PI - 0.08);
+        camCtrl.lastX = e.clientX; camCtrl.lastY = e.clientY;
+      });
+      canvas.addEventListener('pointerup', (e) => {
+        if (!camCtrl.moved) handleCanvasClick(e.clientX, e.clientY);
+        camCtrl.dragging = false;
+      });
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        camCtrl.targetRadius = clamp(camCtrl.targetRadius * (1 + e.deltaY * 0.0011), 6, 620);
+      }, { passive: false });
+      canvas.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) camCtrl.pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      }, { passive: true });
+      canvas.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 2 && camCtrl.pinchDist > 0) {
+          const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+          camCtrl.targetRadius = clamp(camCtrl.targetRadius * (camCtrl.pinchDist / d), 6, 620);
+          camCtrl.pinchDist = d;
+        }
+      }, { passive: true });
+
+      const raycaster = new THREE.Raycaster(), pointerNDC = new THREE.Vector2();
+      function handleCanvasClick(cx, cy) {
+        const rect = canvas.getBoundingClientRect();
+        pointerNDC.x = ((cx - rect.left) / rect.width) * 2 - 1;
+        pointerNDC.y = -((cy - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointerNDC, camera);
+        const hits = raycaster.intersectObjects(interactiveMeshes, false);
+        if (hits.length > 0 && hits[0].object.userData.bodyId) selectBody(hits[0].object.userData.bodyId, true);
+      }
+
+      // ============================================================
+      // NASA NeoWs REAL-TIME LIVE FEED
+      // ============================================================
+      function setNasaStatus(kind, label, summaryText) {
+        const pill = document.getElementById('nasa-status-pill');
+        document.getElementById('nasa-status-text').textContent = label;
+        if (summaryText) document.getElementById('live-summary').textContent = summaryText;
+        if (kind === 'live') {
+          pill.className = 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-medium mono bg-white/[0.08] text-zinc-100 border border-white/[0.22] flex-shrink-0';
+          pill.querySelector('span').className = 'w-1.5 h-1.5 rounded-full bg-white pulse-dot';
+        } else if (kind === 'fallback') {
+          pill.className = 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-medium mono bg-white/[0.08] text-zinc-200 border border-white/[0.16] flex-shrink-0';
+          pill.querySelector('span').className = 'w-1.5 h-1.5 rounded-full bg-zinc-400';
+        } else {
+          pill.className = 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-medium mono bg-white/[0.07] text-zinc-200 border border-white/[0.16] flex-shrink-0';
+          pill.querySelector('span').className = 'w-1.5 h-1.5 rounded-full bg-zinc-400 pulse-dot';
+        }
+      }
+
+      function synthesizeOrbitalElementsFromLive(neo, index) {
+        const cad = neo.close_approach_data?.[0];
+        const missAu = cad ? parseFloat(cad.miss_distance.astronomical) : 0.04;
+        const appDateStr = cad?.close_approach_date || getTodayStr();
+        const epochJD = dateToJD(new Date(appDateStr + 'T00:00:00Z'));
+        const a = clamp(1.02 + (index % 7) * 0.14, 0.85, 2.3);
+        const e = clamp(0.12 + (index % 5) * 0.08, 0.08, 0.52);
+        const earthPos = getHeliocentricAU(PLANETS[2], epochJD);
+        const earthAngDeg = (Math.atan2(-earthPos.z, earthPos.x) / DEG + 360) % 360;
+        const omega = (earthAngDeg + 15 * ((index % 3) - 1) + 360) % 360;
+        const diamMin = neo.estimated_diameter?.kilometers?.estimated_diameter_min || 0.02;
+        const diamMax = neo.estimated_diameter?.kilometers?.estimated_diameter_max || 0.05;
+        const isPha = !!neo.is_potentially_hazardous_asteroid;
+        const velKms = cad ? parseFloat(cad.relative_velocity.kilometers_per_second) : null;
+        const missLd = cad ? parseFloat(cad.miss_distance.lunar) : null;
+        const missKm = cad ? parseFloat(cad.miss_distance.kilometers) : null;
+
+        return {
+          id: 'live-' + neo.id,
+          name: neo.name.replace(/[()]/g, '').trim(),
+          alt: `NeoWs #${neo.id}`,
+          type: isPha ? 'pha' : 'neo',
+          isLive: true,
+          category: isPha ? 'LIVE NASA · PHA' : 'LIVE NASA · NEO',
+          a, e, i: 2 + (index % 9) * 1.9, omega, w: (index * 47) % 360, M0: 10, epoch: epochJD,
+          period: Math.pow(a, 1.5) * 365.256,
+          qAu: a * (1 - e), QAu: a * (1 + e), avgSpeedKms: velKms,
+          diamKm: (diamMin + diamMax) / 2,
+          diamRangeKm: `${(diamMin * 1000).toFixed(0)}–${(diamMax * 1000).toFixed(0)} m`,
+          magH: neo.absolute_magnitude_h ?? null,
+          spectral: 'Live Telemetry',
+          discovered: appDateStr,
+          discoverer: 'NASA / JPL CNEOS Live Tracking',
+          color: isPha ? '#f43f5e' : '#38bdf8',
+          moidAu: missAu,
+          jplUrl: neo.nasa_jpl_url || 'https://cneos.jpl.nasa.gov/',
+          desc: `Upcoming near-Earth object tracked live by NASA NeoWs. Scheduled to pass within ${missLd !== null ? missLd.toFixed(2) : '—'} Lunar Distances (${missKm !== null ? Math.round(missKm).toLocaleString() : '—'} km) on ${appDateStr}${velKms !== null ? ` at ${velKms.toFixed(1)} km/s relative velocity` : ''}.`,
+          missionNote: isPha
+            ? 'Flagged as a Potentially Hazardous Asteroid (PHA) by NASA NeoWs based on its size and close Earth approach distance.'
+            : 'Monitored by NASA\'s Center for Near-Earth Object Studies (CNEOS). Representative orbit shown for visualization.',
+          approaches: cad ? [{
+            date: appDateStr, distAu: missAu, ld: missLd || 0,
+            note: `Live upcoming flyby · ${velKms ? velKms.toFixed(1) + ' km/s' : 'NASA NeoWs'}`
+          }] : []
+        };
+      }
+
+      async function fetchLiveNasaFeed() {
+        setNasaStatus('syncing', 'SYNC', 'Syncing NASA NeoWs…');
+        const today = new Date();
+        const end = new Date(today.getTime() + 6 * 86400000);
+        const url = `https://api.nasa.gov/neo/rest/v1/feed?start_date=${fmtDate(today)}&end_date=${fmtDate(end)}&api_key=${encodeURIComponent(state.apiKey || 'DEMO_KEY')}`;
+        try {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 7000);
+          const res = await fetch(url, { signal: ctrl.signal });
+          clearTimeout(timer);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          const buckets = Object.values(data.near_earth_objects || {}).flat();
+          buckets.sort((a, b) => parseFloat(a.close_approach_data?.[0]?.miss_distance?.astronomical || 99) - parseFloat(b.close_approach_data?.[0]?.miss_distance?.astronomical || 99));
+          const chosen = buckets.slice(0, 18);
+          state.liveBodies = chosen.map((neo, idx) => synthesizeOrbitalElementsFromLive(neo, idx));
+          mergeCatalog();
+          state.liveBodies.forEach(b => addBodyToScene(b));
+          renderCatalog();
+          renderInspector();
+          if (!document.getElementById('calendar-modal').classList.contains('hidden')) renderCalendarModal();
+          setNasaStatus('live', `LIVE · ${data.element_count || chosen.length}`, `${data.element_count || chosen.length} live NEOs this week`);
+          showToast(`Synced ${chosen.length} upcoming live NASA objects`);
+        } catch {
+          setNasaStatus('fallback', 'CURATED', 'Curated NASA/JPL catalog active');
+          if (state.liveBodies.length === 0) { renderCatalog(); renderInspector(); }
+        }
+      }
+
+      // ============================================================
+      // CATALOG & INSPECTOR UI
+      // ============================================================
+      function mergeCatalog() {
+        state.allBodies = [...CURATED_SMALL_BODIES, ...state.liveBodies, ...PLANETS];
+      }
+
+      function getFilteredAndSortedBodies() {
+        const q = state.search.trim().toLowerCase();
+        const filtered = state.allBodies.filter(b => {
+          if (state.filter === 'upcoming' && !getNextUpcomingApproach(b)) return false;
+          if (state.filter === 'pha' && b.type !== 'pha') return false;
+          if (state.filter === 'neo' && !(b.type === 'neo' || b.type === 'pha')) return false;
+          if (state.filter === 'comet' && b.type !== 'comet') return false;
+          if (state.filter === 'meteor' && !b.meteorShower) return false;
+          if (state.filter === 'belt' && b.type !== 'belt') return false;
+          if (state.filter === 'live' && !b.isLive) return false;
+          if (state.filter === 'planet' && b.type !== 'planet') return false;
+          if (q) {
+            const hay = `${b.name} ${b.alt || ''} ${b.category || ''} ${b.meteorShower || ''} ${b.discovered || ''} ${(b.approaches || []).map(a => a.date).join(' ')}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+
+        const sorted = [...filtered];
+        if (state.sort === 'upcoming') {
+          sorted.sort((a, b) => {
+            const da = getNextUpcomingApproach(a)?.date || '9999-99-99';
+            const db = getNextUpcomingApproach(b)?.date || '9999-99-99';
+            return da.localeCompare(db);
+          });
+        } else if (state.sort === 'year_desc') {
+          sorted.sort((a, b) => (parseYear(b.discovered) || 0) - (parseYear(a.discovered) || 0));
+        } else if (state.sort === 'year_asc') {
+          sorted.sort((a, b) => (parseYear(a.discovered) || 9999) - (parseYear(b.discovered) || 9999));
+        } else if (state.sort === 'moid') {
+          sorted.sort((a, b) => (a.moidAu ?? 999) - (b.moidAu ?? 999));
+        } else if (state.sort === 'size') {
+          sorted.sort((a, b) => (b.diamKm || 0) - (a.diamKm || 0));
+        }
+        return sorted;
+      }
+
+      function badgeHTML(b) {
+        if (b.isLive && b.type === 'pha') return `<span class="text-[9px] mono px-1.5 py-0.5 rounded bg-white/[0.12] text-zinc-100 border border-white/[0.28]">LIVE PHA</span>`;
+        if (b.isLive) return `<span class="text-[9px] mono px-1.5 py-0.5 rounded bg-white/[0.10] text-zinc-100 border border-white/[0.22]">LIVE</span>`;
+        if (b.type === 'pha') return `<span class="text-[9px] mono px-1.5 py-0.5 rounded bg-white/[0.12] text-zinc-100 border border-white/[0.24]">PHA</span>`;
+        if (b.meteorShower) return `<span class="text-[9px] mono px-1.5 py-0.5 rounded bg-white/[0.09] text-zinc-200 border border-white/[0.18]">METEOR</span>`;
+        if (b.type === 'comet') return `<span class="text-[9px] mono px-1.5 py-0.5 rounded bg-white/[0.10] text-zinc-200 border border-white/[0.18]">COMET</span>`;
+        if (b.type === 'belt') return `<span class="text-[9px] mono px-1.5 py-0.5 rounded bg-white/[0.09] text-zinc-200 border border-white/[0.18]">BELT</span>`;
+        if (b.type === 'planet') return `<span class="text-[9px] mono px-1.5 py-0.5 rounded bg-slate-700/60 text-zinc-300">PLANET</span>`;
+        return `<span class="text-[9px] mono px-1.5 py-0.5 rounded bg-white/[0.09] text-zinc-200 border border-white/[0.18]">NEO</span>`;
+      }
+
+      function renderCatalog() {
+        const list = document.getElementById('catalog-list');
+        const items = getFilteredAndSortedBodies();
+        document.getElementById('catalog-count').textContent = items.length;
+        if (!items.length) {
+          list.innerHTML = `<div class="text-center text-xs text-zinc-500 py-8">No objects match your filter.</div>`;
+          return;
+        }
+        list.innerHTML = items.map(b => {
+          const active = b.id === state.selectedId;
+          const nextAp = getNextUpcomingApproach(b);
+          const sizeStr = b.diamKm >= 1 ? `${b.diamKm.toFixed(1)} km` : `${Math.round(b.diamKm * 1000)} m`;
+          const discYr = parseYear(b.discovered);
+          const subLine = nextAp
+            ? `Next: ${nextAp.date} (${nextAp.ld.toFixed(1)} LD)`
+            : `Ø ${b.diamRangeKm || sizeStr}${discYr ? ` · Disc ${discYr}` : ''}`;
+          return `
+            <button data-select-id="${b.id}" type="button"
+              class="w-full text-left px-2.5 py-2 rounded-xl border transition flex items-center justify-between gap-2 cursor-pointer ${active ? 'bg-white/[0.10] border-white/[0.30] text-white' : 'bg-slate-900/35 border-transparent hover:bg-slate-800/60 text-zinc-200'}">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5">
+                  <span class="w-2 h-2 rounded-full flex-shrink-0" style="background:${b.color}"></span>
+                  <span class="text-xs font-medium truncate">${b.name}</span>
+                </div>
+                <div class="text-[10px] ${nextAp ? 'text-zinc-300' : 'text-zinc-400'} mt-0.5 truncate mono">${subLine}</div>
+              </div>
+              ${badgeHTML(b)}
+            </button>`;
+        }).join('');
+        list.querySelectorAll('[data-select-id]').forEach(btn => {
+          btn.addEventListener('click', () => selectBody(btn.dataset.selectId, true));
+        });
+      }
+
+      function statRow(label, value) {
+        if (!value || value === '—') return '';
+        return `<div class="text-zinc-400">${label}</div><div class="mono text-right text-zinc-100 truncate">${value}</div>`;
+      }
+
+      function renderInspector() {
+        const container = document.getElementById('inspector-content');
+        const b = state.allBodies.find(x => x.id === state.selectedId) || state.allBodies[0];
+        if (!b) return;
+
+        const posSun = getHeliocentricAU(b, state.simJD);
+        const earthPos = getHeliocentricAU(PLANETS[2], state.simJD);
+        const distEarthAu = b.id === 'earth' ? 0 : Math.hypot(posSun.x - earthPos.x, posSun.y - earthPos.y, posSun.z - earthPos.z);
+        const distEarthLd = (distEarthAu * AU_KM) / LD_KM;
+        const distEarthKm = distEarthAu * AU_KM;
+        const today = getTodayStr();
+
+        const diamLabel = b.diamRangeKm ? b.diamRangeKm : (b.diamKm >= 1 ? `${b.diamKm.toLocaleString()} km` : `${Math.round(b.diamKm * 1000)} m`);
+        const approachesHTML = (b.approaches && b.approaches.length)
+          ? b.approaches.map(ap => {
+              const isFuture = ap.date >= today;
+              return `
+                <div class="p-2 rounded-xl bg-slate-900/65 border ${isFuture ? 'border-white/[0.18]' : 'border-slate-700/50'} flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                      <span class="text-[11px] font-semibold mono text-white">${ap.date}</span>
+                      <span class="text-[8.5px] mono px-1 py-0.5 rounded ${isFuture ? 'bg-white/[0.09] text-zinc-200' : 'bg-slate-800 text-zinc-400'}">${isFuture ? 'UPCOMING' : 'PAST'}</span>
+                    </div>
+                    <div class="text-[10px] text-zinc-400 truncate mt-0.5">${ap.note || 'Earth close approach'}</div>
+                    <div class="text-[10px] mono text-zinc-200 mt-0.5">${ap.distAu.toFixed(5)} AU · ${ap.ld.toFixed(2)} LD</div>
+                  </div>
+                  <button data-jump-date="${ap.date}" type="button" class="px-2 py-1 rounded-lg bg-white/[0.10] hover:bg-white/[0.18] border border-white/[0.18] text-[10px] font-medium text-zinc-200 cursor-pointer flex-shrink-0">Jump</button>
+                </div>`;
+            }).join('')
+          : `<div class="text-[11px] text-zinc-500 italic">No notable Earth close approaches in catalog window.</div>`;
+
+        container.innerHTML = `
+          <div class="space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap mb-1">${badgeHTML(b)}<span class="text-[10px] text-zinc-400">${b.category || ''}</span></div>
+                <h2 class="text-base font-bold text-white leading-tight">${b.name}</h2>
+                ${b.alt ? `<div class="text-[11px] mono text-zinc-400">${b.alt}</div>` : ''}
+              </div>
+              <div class="flex items-center gap-1 flex-shrink-0">
+                <button id="btn-cam-focus" type="button" class="px-2.5 py-1.5 rounded-lg bg-white/[0.10] hover:bg-white/[0.18] border border-white/[0.22] text-[11px] font-medium text-zinc-200 cursor-pointer">Focus</button>
+                <button id="btn-close-inspector" type="button" class="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.08] transition cursor-pointer" title="Hide Inspector panel">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                </button>
+              </div>
+            </div>
+            <p class="text-xs text-zinc-300 leading-relaxed">${b.desc || ''}</p>
+            <div id="insp-photo-wrap" class="relative rounded-xl overflow-hidden bg-black/80 border border-white/[0.12] hover:border-white/[0.28] transition cursor-pointer group">
+              <div class="flex items-center justify-between px-2.5 py-1.5 bg-white/[0.03] border-b border-white/[0.07]">
+                <span class="flex items-center gap-1.5 text-[9.5px] uppercase tracking-wider font-semibold text-zinc-200">
+                  <span class="w-1.5 h-1.5 rounded-full bg-zinc-200"></span>
+                  Actual Photo
+                </span>
+                <span id="insp-photo-kind" class="text-[9px] mono text-zinc-400">Real Observation</span>
+              </div>
+              <div class="relative min-h-[120px] flex items-center justify-center bg-black/90">
+                <img id="insp-photo-img" alt="Actual photo of ${b.name}" referrerpolicy="no-referrer" class="hidden w-full max-h-[200px] object-contain mx-auto transition duration-300 group-hover:scale-[1.02]" />
+                <div id="insp-photo-status" class="px-3 py-5 text-[10.5px] text-zinc-500 text-center leading-relaxed">Loading observation photo…</div>
+              </div>
+              <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-white/[0.02] border-t border-white/[0.06]">
+                <span id="insp-photo-credit" class="text-[9.5px] mono text-zinc-400 truncate"></span>
+                <span class="text-[9px] mono text-zinc-500 group-hover:text-zinc-200 transition flex-shrink-0">Expand ↗</span>
+              </div>
+            </div>
+            ${b.missionNote ? `<div class="p-2.5 rounded-xl bg-white/[0.04] border border-white/[0.14] text-[11px] text-zinc-100 leading-relaxed"><span class="text-[9.5px] uppercase tracking-wider font-semibold text-zinc-200 block mb-0.5">Missions &amp; Context</span>${b.missionNote}</div>` : ''}
+            ${b.meteorShower ? `<div class="px-2.5 py-1.5 rounded-xl bg-white/[0.06] border border-white/[0.18] text-[11px] text-zinc-200 flex items-center gap-1.5"><span>Meteor Shower:</span><strong>${b.meteorShower}</strong></div>` : ''}
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div class="p-2.5 rounded-xl bg-slate-900/60 border border-slate-700/45">
+              <div class="text-[9.5px] uppercase tracking-wider text-zinc-400">From Sun (Live)</div>
+              <div id="insp-dist-sun" class="text-sm font-semibold mono text-white mt-0.5">${posSun.r.toFixed(3)} AU</div>
+              <div class="text-[10px] mono text-zinc-500">${(posSun.r * AU_KM / 1e6).toFixed(1)} M km</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-slate-900/60 border border-slate-700/45">
+              <div class="text-[9.5px] uppercase tracking-wider text-zinc-400">From Earth (Live)</div>
+              <div id="insp-dist-earth" class="text-sm font-semibold mono text-zinc-200 mt-0.5">${distEarthAu.toFixed(3)} AU</div>
+              <div id="insp-dist-ld" class="text-[10px] mono text-zinc-500">${distEarthLd < 1000 ? distEarthLd.toFixed(1) + ' LD' : (distEarthKm / 1e6).toFixed(1) + ' M km'}</div>
+            </div>
+          </div>
+
+          ${b.type !== 'planet' ? (() => {
+            const diamM = (b.diamKm || 0) * 1000;
+            const ref = diamM < 25 ? { label: 'City Bus (~12 m)', m: 12 }
+              : diamM < 250 ? { label: 'Football Pitch (~105 m)', m: 105 }
+              : diamM < 2500 ? { label: 'Burj Khalifa (~828 m)', m: 828 }
+              : { label: 'Mt. Everest (~8.8 km)', m: 8849 };
+            const maxRef = Math.max(diamM, ref.m, 1);
+            const objPct = Math.max(6, Math.min(100, (diamM / maxRef) * 100));
+            const refPct = Math.max(6, Math.min(100, (ref.m / maxRef) * 100));
+            const minLd = Math.min(...((b.approaches || []).map(a => a.ld).filter(x => x > 0)), Infinity);
+            const moidBar = Number.isFinite(minLd) && minLd <= 10 ? (() => {
+              const pct = Math.min(96, Math.max(4, (minLd / 1.5) * 100));
+              const moonPct = Math.min(96, (1.0 / 1.5) * 100);
+              return `
+                <div class="space-y-1.5 pt-2 border-t border-white/[0.06]">
+                  <div class="flex items-center justify-between text-[9.5px] uppercase tracking-wider text-zinc-400">
+                    <span>Closest Pass vs Moon</span>
+                    <span class="mono text-zinc-200">${minLd.toFixed(2)} LD</span>
+                  </div>
+                  <div class="relative h-2 rounded-full bg-white/[0.07]">
+                    <div class="absolute top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-zinc-400 border border-black" style="left:calc(${moonPct}% - 5px)" title="Moon (1.0 LD)"></div>
+                    <div class="absolute top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-white shadow-[0_0_8px_rgba(255,255,255,0.85)]" style="left:calc(${pct}% - 5px)" title="${b.name}"></div>
+                  </div>
+                  <div class="flex justify-between text-[9px] mono text-zinc-500">
+                    <span>Earth (0)</span><span>Moon (1.0 LD)</span><span>1.5 LD</span>
+                  </div>
+                </div>`;
+            })() : '';
+            return `
+              <div class="p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.08] space-y-2">
+                <div class="flex items-center justify-between text-[9.5px] uppercase tracking-wider text-zinc-400">
+                  <span>Size Comparison</span>
+                  <span class="mono text-zinc-200">${diamLabel}</span>
+                </div>
+                <div class="space-y-1.5">
+                  <div>
+                    <div class="flex justify-between text-[9.5px] text-zinc-300 mb-0.5"><span>${b.name}</span><span class="mono">${diamM >= 1000 ? (diamM/1000).toFixed(2) + ' km' : Math.round(diamM) + ' m'}</span></div>
+                    <div class="h-1.5 rounded-full bg-white/[0.06] overflow-hidden"><div class="h-full rounded-full bg-zinc-100" style="width:${objPct}%"></div></div>
+                  </div>
+                  <div>
+                    <div class="flex justify-between text-[9.5px] text-zinc-500 mb-0.5"><span>${ref.label}</span></div>
+                    <div class="h-1.5 rounded-full bg-white/[0.06] overflow-hidden"><div class="h-full rounded-full bg-zinc-500" style="width:${refPct}%"></div></div>
+                  </div>
+                </div>
+                ${moidBar}
+              </div>`;
+          })() : ''}
+
+          ${b.type !== 'planet' ? (() => {
+            const defVel = b.avgSpeedKms || 20;
+            const defDensity = b.type === 'comet' ? 0.6 : (b.id === 'bennu' || b.id === 'ryugu') ? 1.2 : 2.6;
+            const rM = Math.max(5, ((b.diamKm || 0.05) * 1000) / 2);
+            const vol = (4 / 3) * Math.PI * Math.pow(rM, 3);
+            const massKg = vol * (defDensity * 1000);
+            const vMs = defVel * 1000;
+            const eJ = 0.5 * massKg * vMs * vMs;
+            const mt = eJ / 4.184e15;
+            const craterKm = Math.max(0.05, 0.07 * Math.pow(mt, 0.294));
+            const comp = mt < 0.05 ? 'Local airburst (city block scale)'
+              : mt < 1.5 ? 'Chelyabinsk 2013 class (~0.5 Mt)'
+              : mt < 25 ? 'Tunguska 1908 class (~12 Mt)'
+              : mt < 5000 ? 'Regional devastation event'
+              : mt < 5e6 ? 'Continental climate impact'
+              : 'Chicxulub mass-extinction class';
+            return `
+              <div class="p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.08] space-y-2">
+                <div class="flex items-center justify-between text-[9.5px] uppercase tracking-wider text-zinc-400">
+                  <span>Impact Energy Simulator</span>
+                  <span class="mono text-zinc-300">Hypothetical</span>
+                </div>
+                <div class="space-y-1">
+                  <div class="flex justify-between text-[10px] text-zinc-300">
+                    <span>Entry Velocity</span>
+                    <span id="imp-vel-val" class="mono text-white">${defVel.toFixed(1)} km/s</span>
+                  </div>
+                  <input id="imp-vel-slider" type="range" min="11" max="72" step="0.5" value="${defVel.toFixed(1)}" data-mass-vol="${vol}" data-def-dens="${defDensity}" class="w-full accent-white cursor-pointer h-1 bg-white/15 rounded-lg" />
+                </div>
+                <div class="grid grid-cols-2 gap-1.5 text-[10.5px] mono">
+                  <div class="p-1.5 rounded-lg bg-black/30 border border-white/[0.06]"><span class="text-zinc-500 block text-[9px]">Kinetic Energy</span><span id="imp-mt" class="text-white font-semibold">${mt >= 1000 ? mt.toExponential(1) : mt.toFixed(mt < 1 ? 3 : 1)} Mt TNT</span></div>
+                  <div class="p-1.5 rounded-lg bg-black/30 border border-white/[0.06]"><span class="text-zinc-500 block text-[9px]">Est. Crater Ø</span><span id="imp-crater" class="text-white font-semibold">${craterKm >= 1 ? craterKm.toFixed(1) + ' km' : Math.round(craterKm * 1000) + ' m'}</span></div>
+                </div>
+                <div id="imp-comp" class="text-[10px] text-zinc-400">${comp}</div>
+              </div>`;
+          })() : ''}
+
+          <div class="space-y-1.5">
+            <div class="text-[10px] uppercase tracking-wider font-semibold text-zinc-400">Physical &amp; Discovery Profile</div>
+            <div class="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px] bg-slate-900/45 p-2.5 rounded-xl border border-slate-700/40">
+              ${statRow('Diameter', diamLabel)}
+              ${statRow('Abs. Mag (H)', b.magH !== null && b.magH !== undefined ? String(b.magH) : '')}
+              ${statRow('Spectral Class', b.spectral)}
+              ${statRow('Rotation', b.rotation)}
+              ${statRow('Mean Density', b.density)}
+              ${statRow('Mass', b.mass)}
+              ${statRow('Albedo', b.albedo)}
+              ${statRow('Earth MOID', b.moidAu !== undefined ? `${b.moidAu.toFixed(5)} AU` : '')}
+              ${statRow('Obs. Arc', b.obsArc)}
+              ${statRow('Precovery', b.precovery)}
+              ${statRow('Discovered', b.discovered)}
+              <div class="text-zinc-400 col-span-2 text-[10px] pt-1 border-t border-slate-800 leading-snug">By: <span class="text-zinc-200">${b.discoverer || '—'}</span></div>
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="text-[10px] uppercase tracking-wider font-semibold text-zinc-400">Orbital Parameters</div>
+            <div class="grid grid-cols-3 gap-1.5 text-[10.5px] mono">
+              <div class="p-1.5 rounded-lg bg-slate-900/50 border border-slate-800"><span class="text-zinc-500 block text-[9px]">a (AU)</span>${b.a.toFixed(3)}</div>
+              <div class="p-1.5 rounded-lg bg-slate-900/50 border border-slate-800"><span class="text-zinc-500 block text-[9px]">Ecc (e)</span>${b.e.toFixed(4)}</div>
+              <div class="p-1.5 rounded-lg bg-slate-900/50 border border-slate-800"><span class="text-zinc-500 block text-[9px]">Inc (i)</span>${b.i.toFixed(2)}°</div>
+              <div class="p-1.5 rounded-lg bg-slate-900/50 border border-slate-800"><span class="text-zinc-500 block text-[9px]">Perihelion q</span>${(b.qAu ?? b.a * (1 - b.e)).toFixed(3)}</div>
+              <div class="p-1.5 rounded-lg bg-slate-900/50 border border-slate-800"><span class="text-zinc-500 block text-[9px]">Aphelion Q</span>${(b.QAu ?? b.a * (1 + b.e)).toFixed(2)}</div>
+              <div class="p-1.5 rounded-lg bg-slate-900/50 border border-slate-800"><span class="text-zinc-500 block text-[9px]">Period</span>${b.period > 900 ? (b.period / 365.25).toFixed(1) + 'y' : Math.round(b.period) + 'd'}</div>
+              <div class="p-1.5 rounded-lg bg-slate-900/50 border border-slate-800"><span class="text-zinc-500 block text-[9px]">Node (Ω)</span>${b.omega.toFixed(1)}°</div>
+              <div class="p-1.5 rounded-lg bg-slate-900/50 border border-slate-800"><span class="text-zinc-500 block text-[9px]">Peri (ω)</span>${b.w.toFixed(1)}°</div>
+              <div class="p-1.5 rounded-lg bg-slate-900/50 border border-slate-800"><span class="text-zinc-500 block text-[9px]">Speed</span>${b.avgSpeedKms ? b.avgSpeedKms.toFixed(1) + ' km/s' : '—'}</div>
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="text-[10px] uppercase tracking-wider font-semibold text-zinc-400">Past &amp; Upcoming Earth Approaches</div>
+            <div class="space-y-1.5">${approachesHTML}</div>
+          </div>
+
+          ${b.jplUrl ? `<a href="${b.jplUrl}" target="_blank" rel="noopener" class="w-full py-2 rounded-xl bg-slate-800/70 hover:bg-slate-700/80 border border-slate-600/40 text-xs font-medium text-zinc-200 flex items-center justify-center gap-1.5 transition">Open NASA JPL Small-Body Record ↗</a>` : ''}
+        `;
+
+        document.getElementById('btn-cam-focus')?.addEventListener('click', () => {
+          state.focusId = b.id;
+          camCtrl.targetRadius = b.type === 'planet' ? Math.max(12, b.radiusVis * 6.5) : 22;
+          showToast(`Focused on ${b.name}`);
+        });
+        document.getElementById('btn-close-inspector')?.addEventListener('click', () => {
+          state.inspectorOpen = false;
+          updateDrawerClasses();
+        });
+        const impSlider = document.getElementById('imp-vel-slider');
+        if (impSlider) {
+          impSlider.addEventListener('input', () => {
+            const vKms = parseFloat(impSlider.value);
+            const vol = parseFloat(impSlider.dataset.massVol);
+            const dens = parseFloat(impSlider.dataset.defDens);
+            const mass = vol * (dens * 1000);
+            const mt = (0.5 * mass * Math.pow(vKms * 1000, 2)) / 4.184e15;
+            const cKm = Math.max(0.05, 0.07 * Math.pow(mt, 0.294));
+            document.getElementById('imp-vel-val').textContent = `${vKms.toFixed(1)} km/s`;
+            document.getElementById('imp-mt').textContent = `${mt >= 1000 ? mt.toExponential(1) : mt.toFixed(mt < 1 ? 3 : 1)} Mt TNT`;
+            document.getElementById('imp-crater').textContent = cKm >= 1 ? `${cKm.toFixed(1)} km` : `${Math.round(cKm * 1000)} m`;
+            document.getElementById('imp-comp').textContent = mt < 0.05 ? 'Local airburst (city block scale)' : mt < 1.5 ? 'Chelyabinsk 2013 class (~0.5 Mt)' : mt < 25 ? 'Tunguska 1908 class (~12 Mt)' : mt < 5000 ? 'Regional devastation event' : mt < 5e6 ? 'Continental climate impact' : 'Chicxulub mass-extinction class';
+          });
+        }
+
+        loadInspectorPhoto(b);
+
+        container.querySelectorAll('[data-jump-date]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.simJD = dateToJD(new Date(btn.dataset.jumpDate + 'T12:00:00Z'));
+            state.focusId = b.id;
+            camCtrl.targetRadius = b.type === 'planet' ? 16 : 18;
+            syncDateInputs();
+            showToast(`Jumped to ${btn.dataset.jumpDate}`);
+          });
+        });
+      }
+
+      function selectBody(id, focus = false) { playClickTone(720);
+        state.selectedId = id;
+        if (focus) {
+          state.focusId = id;
+          const b = state.allBodies.find(x => x.id === id);
+          if (b) camCtrl.targetRadius = b.type === 'planet' ? Math.max(14, b.radiusVis * 7) : 28;
+          if (!state.inspectorOpen) { state.inspectorOpen = true; updateDrawerClasses(); }
+        }
+        bodyObjects.forEach((entry, k) => {
+          entry.labelEl.classList.toggle('selected', k === id);
+          entry.orbitLine.material.opacity = (k === id) ? 0.92 : (entry.body.type === 'planet' ? 0.25 : 0.32);
+        });
+        renderCatalog();
+        renderInspector();
+      }
+
+      // ============================================================
+      // CALENDAR & UPCOMING OBJECTS MODAL
+      // ============================================================
+      function collectAllCalendarEvents() {
+        const events = [];
+        state.allBodies.forEach(b => {
+          if (b.discovered && /^\d{4}-\d{2}-\d{2}$/.test(b.discovered) && !b.isLive) {
+            events.push({
+              date: b.discovered, year: parseYear(b.discovered), kind: 'discovery',
+              label: `Discovered`, note: b.discoverer, body: b
+            });
+          }
+          (b.approaches || []).forEach(ap => {
+            events.push({
+              date: ap.date, year: parseYear(ap.date), kind: 'approach',
+              label: ap.date >= getTodayStr() ? 'Upcoming Pass' : 'Past Pass',
+              distAu: ap.distAu, ld: ap.ld, note: ap.note, body: b
+            });
+          });
+        });
+        return events;
+      }
+
+      function renderCalendarModal() {
+        const bodyEl = document.getElementById('calendar-body');
+        const yearWrap = document.getElementById('cal-year-wrap');
+        const yearSelect = document.getElementById('cal-year-select');
+        const today = getTodayStr();
+        const events = collectAllCalendarEvents();
+
+        // Populate year selector cleanly
+        const years = [...new Set(events.map(e => e.year).filter(Boolean))].sort((a, b) => a - b);
+        if (!years.includes(state.calYear) && years.length) state.calYear = years.find(y => y >= new Date().getFullYear()) || years[years.length - 1];
+        yearSelect.innerHTML = years.map(y => `<option value="${y}" ${y === state.calYear ? 'selected' : ''}>${y}</option>`).join('');
+
+        yearWrap.classList.toggle('hidden', state.calTab !== 'by-year');
+        yearWrap.classList.toggle('flex', state.calTab === 'by-year');
+
+        let rows = [];
+        if (state.calTab === 'upcoming') {
+          rows = events.filter(e => e.kind === 'approach' && e.date >= today).sort((a, b) => a.date.localeCompare(b.date));
+        } else if (state.calTab === 'by-year') {
+          rows = events.filter(e => e.year === state.calYear).sort((a, b) => a.date.localeCompare(b.date));
+        } else {
+          rows = events.filter(e => e.kind === 'discovery').sort((a, b) => b.date.localeCompare(a.date));
+        }
+
+        if (!rows.length) {
+          bodyEl.innerHTML = `<div class="text-center py-8 text-xs text-zinc-400">No objects recorded for this selection. Try another year or sync live NASA data.</div>`;
+          return;
+        }
+
+        bodyEl.innerHTML = rows.map(ev => {
+          const isUp = ev.kind === 'approach' && ev.date >= today;
+          const badge = ev.kind === 'discovery'
+            ? `<span class="text-[9px] mono px-1.5 py-0.5 rounded bg-white/[0.09] text-zinc-200 border border-white/[0.18]">DISCOVERY</span>`
+            : isUp
+              ? `<span class="text-[9px] mono px-1.5 py-0.5 rounded bg-white/[0.09] text-zinc-200 border border-white/[0.22]">UPCOMING</span>`
+              : `<span class="text-[9px] mono px-1.5 py-0.5 rounded bg-slate-800 text-zinc-400">PAST PASS</span>`;
+          return `
+            <div class="p-3 rounded-xl bg-slate-900/65 border ${isUp ? 'border-white/[0.18]' : 'border-slate-700/50'} flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-xs font-bold mono text-white">${ev.date}</span>
+                  ${badge}
+                  ${ev.body.isLive ? `<span class="text-[9px] mono px-1.5 py-0.5 rounded bg-white/[0.10] text-zinc-100 border border-white/[0.22]">LIVE NASA</span>` : ''}
+                  <span class="w-2 h-2 rounded-full" style="background:${ev.body.color}"></span>
+                  <span class="text-xs font-semibold text-zinc-100">${ev.body.name}</span>
+                </div>
+                <div class="text-[11px] text-zinc-300 mt-1">${ev.note || ev.body.category}</div>
+                ${ev.ld !== undefined ? `<div class="text-[10.5px] mono text-zinc-200 mt-0.5">Miss distance: ${ev.distAu.toFixed(5)} AU · ${ev.ld.toFixed(2)} LD (${Math.round(ev.distAu * AU_KM).toLocaleString()} km)</div>` : ''}
+              </div>
+              <button data-cal-jump="${ev.body.id}" data-cal-date="${ev.date}" type="button" class="px-3 py-1.5 rounded-lg bg-white/[0.10] hover:bg-white/[0.18] border border-white/[0.22] text-[11px] font-medium text-zinc-200 cursor-pointer flex-shrink-0">
+                View Orbit
+              </button>
+            </div>`;
+        }).join('');
+
+        bodyEl.querySelectorAll('[data-cal-jump]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.simJD = dateToJD(new Date(btn.dataset.calDate + 'T12:00:00Z'));
+            syncDateInputs();
+            selectBody(btn.dataset.calJump, true);
+            document.getElementById('calendar-modal').classList.add('hidden');
+            document.getElementById('calendar-modal').classList.remove('flex');
+            showToast(`Jumped to ${btn.dataset.calDate}`);
+          });
+        });
+      }
+
+      // ============================================================
+      // BIRTHDAY COSMIC EXPLORER
+      // ============================================================
+      async function runBirthdayExplorer(dateStr) {
+        const resEl = document.getElementById('birthday-results');
+        if (!dateStr) return;
+        const [, month, day] = dateStr.split('-');
+        const mmdd = `${month}-${day}`;
+        resEl.innerHTML = `<div class="text-center py-6 text-xs text-zinc-200 mono animate-pulse">Querying NASA NeoWs for ${dateStr} &amp; scanning discovery archives…</div>`;
+
+        const targetDoy = new Date(`2024-${month}-${day}T00:00:00Z`).getTime() / 86400000;
+        const curatedMatches = [];
+        CURATED_SMALL_BODIES.concat(PLANETS).forEach(b => {
+          if (b.discovered && /^\d{4}-\d{2}-\d{2}$/.test(b.discovered)) {
+            const [, dm, dd] = b.discovered.split('-');
+            const doy = new Date(`2024-${dm}-${dd}T00:00:00Z`).getTime() / 86400000;
+            const diff = Math.min(Math.abs(doy - targetDoy), 366 - Math.abs(doy - targetDoy));
+            if (diff <= 14) curatedMatches.push({ kind: diff === 0 ? 'Discovered ON your birthday!' : `Discovered ${Math.round(diff)}d from your birthday`, body: b, date: b.discovered, exact: diff === 0, diff });
+          }
+          (b.approaches || []).forEach(ap => {
+            const [, am, ad] = ap.date.split('-');
+            const doy = new Date(`2024-${am}-${ad}T00:00:00Z`).getTime() / 86400000;
+            const diff = Math.min(Math.abs(doy - targetDoy), 366 - Math.abs(doy - targetDoy));
+            if (diff <= 14) curatedMatches.push({ kind: diff === 0 ? 'Close approach ON your birthday!' : `Earth pass ${Math.round(diff)}d from your birthday`, body: b, date: ap.date, dist: `${ap.ld.toFixed(2)} LD`, exact: diff === 0, diff });
+          });
+        });
+        curatedMatches.sort((a, b) => a.diff - b.diff);
+
+        let nasaHtml = '';
+        try {
+          const res = await fetch(`https://api.nasa.gov/neo/rest/v1/feed?start_date=${dateStr}&end_date=${dateStr}&api_key=${encodeURIComponent(state.apiKey || 'DEMO_KEY')}`);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          const objs = data.near_earth_objects?.[dateStr] || [];
+          objs.sort((a, b) => parseFloat(a.close_approach_data?.[0]?.miss_distance?.lunar || 999) - parseFloat(b.close_approach_data?.[0]?.miss_distance?.lunar || 999));
+          nasaHtml = objs.length
+            ? `<div class="space-y-2">
+                <div class="flex items-center justify-between"><h4 class="text-xs font-semibold text-zinc-100 uppercase tracking-wider">Live NASA Flybys on ${dateStr}</h4><span class="text-[10px] mono text-zinc-400">${objs.length} recorded</span></div>
+                <div class="space-y-1.5">${objs.slice(0, 8).map(neo => {
+                  const cad = neo.close_approach_data?.[0];
+                  const dMin = Math.round(neo.estimated_diameter?.meters?.estimated_diameter_min || 0);
+                  const dMax = Math.round(neo.estimated_diameter?.meters?.estimated_diameter_max || 0);
+                  const isPha = neo.is_potentially_hazardous_asteroid;
+                  return `<div class="p-2.5 rounded-xl bg-slate-900/70 border ${isPha ? 'border-white/[0.28]' : 'border-slate-700/50'} flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-1.5"><span class="text-xs font-semibold text-white truncate">${neo.name.replace(/[()]/g, '')}</span>${isPha ? `<span class="text-[9px] mono px-1 py-0.5 rounded bg-white/[0.12] text-zinc-100">PHA</span>` : ''}</div>
+                      <div class="text-[10.5px] mono text-zinc-400 mt-0.5">Ø ${dMin}–${dMax} m · ${cad ? parseFloat(cad.miss_distance.lunar).toFixed(2) : '—'} LD · ${cad ? parseFloat(cad.relative_velocity.kilometers_per_second).toFixed(1) : '—'} km/s</div>
+                    </div>
+                    <a href="${neo.nasa_jpl_url}" target="_blank" rel="noopener" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] text-zinc-200 flex-shrink-0">JPL ↗</a>
+                  </div>`;
+                }).join('')}</div></div>`
+            : `<div class="p-3 rounded-xl bg-slate-900/60 border border-slate-700/50 text-xs text-zinc-400">No near-Earth flybys recorded in NASA NeoWs for exactly ${dateStr}.</div>`;
+        } catch {
+          nasaHtml = `<div class="p-3 rounded-xl bg-white/[0.05] border border-white/[0.16] text-xs text-zinc-100">Live NASA lookup rate-limited or offline — add a free <span class="mono">api.nasa.gov</span> key in the key menu for instant historical birthday queries. Showing curated archive matches below.</div>`;
+        }
+
+        const curatedHtml = `
+          <div class="space-y-2">
+            <h4 class="text-xs font-semibold text-zinc-200 uppercase tracking-wider">Famous Objects Discovered / Passing Near ${mmdd}</h4>
+            ${curatedMatches.length ? curatedMatches.map(m => `
+              <div class="p-2.5 rounded-xl bg-slate-900/70 border ${m.exact ? 'border-white/[0.35]' : 'border-slate-700/50'} flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full" style="background:${m.body.color}"></span>
+                    <span class="text-xs font-semibold text-white">${m.body.name}</span>
+                    ${m.exact ? `<span class="text-[9px] mono px-1.5 py-0.5 rounded bg-white/[0.12] text-zinc-100">EXACT MATCH</span>` : ''}
+                  </div>
+                  <div class="text-[11px] text-zinc-300 mt-0.5">${m.kind} (<span class="mono">${m.date}</span>${m.dist ? ` · ${m.dist}` : ''})</div>
+                </div>
+                <button data-bday-jump="${m.body.id}" data-bday-date="${m.date}" type="button" class="px-2.5 py-1.5 rounded-lg bg-white/[0.10] hover:bg-white/[0.18] border border-white/[0.22] text-[10.5px] font-medium text-zinc-200 cursor-pointer flex-shrink-0">View Orbit</button>
+              </div>`).join('') : `<div class="text-xs text-zinc-500 py-2">No famous catalog milestones within ±14 days of ${mmdd}. Try Sep 11 (Bennu), Jun 19 (Apophis), May 10 (Ryugu), or Dec 27 (2024 YR4)!</div>`}
+          </div>`;
+
+        const topObj = curatedMatches[0]?.body;
+        state.lastBirthdayPayload = {
+          dateStr,
+          title: topObj ? topObj.name : 'Cosmic Watch',
+          subtitle: curatedMatches[0]?.kind || `Live NASA NeoWs snapshot for ${dateStr}`,
+          meta: topObj ? `Ø ${topObj.diamKm >= 1 ? topObj.diamKm.toFixed(1) + ' km' : Math.round(topObj.diamKm * 1000) + ' m'} · Orbit ${topObj.period > 900 ? (topObj.period/365.25).toFixed(1)+' yr' : Math.round(topObj.period)+' d'}` : 'Near-Earth Object Tracking'
+        };
+        const shareBtnHtml = `
+          <div class="pt-1 flex justify-end">
+            <button id="btn-generate-bday-card" type="button" class="px-3.5 py-2 rounded-xl bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition">
+              Shareable Birthday Card
+            </button>
+          </div>`;
+        resEl.innerHTML = shareBtnHtml + nasaHtml + curatedHtml;
+        document.getElementById('btn-generate-bday-card')?.addEventListener('click', openBirthdayCardModal);
+        resEl.querySelectorAll('[data-bday-jump]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.simJD = dateToJD(new Date(btn.dataset.bdayDate + 'T12:00:00Z'));
+            syncDateInputs();
+            selectBody(btn.dataset.bdayJump, true);
+            document.getElementById('birthday-modal').classList.add('hidden');
+            document.getElementById('birthday-modal').classList.remove('flex');
+            showToast(`Viewing ${btn.dataset.bdayDate}`);
+          });
+        });
+      }
+
+      function openBirthdayCardModal() {
+        const p = state.lastBirthdayPayload;
+        if (!p) return;
+        const c = document.createElement('canvas');
+        c.width = 1080; c.height = 1350;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#040508'; ctx.fillRect(0, 0, 1080, 1350);
+        // Subtle starfield
+        for (let i = 0; i < 160; i++) {
+          ctx.fillStyle = `rgba(255,255,255,${0.15 + Math.random() * 0.5})`;
+          ctx.beginPath(); ctx.arc(Math.random() * 1080, Math.random() * 1350, Math.random() * 1.8, 0, TWO_PI); ctx.fill();
+        }
+        // Monochrome orbital arcs
+        ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.lineWidth = 1.5;
+        [210, 320, 440, 560].forEach((r, idx) => {
+          ctx.beginPath(); ctx.ellipse(540, 620, r, r * (0.48 + idx * 0.06), -0.22, 0, TWO_PI); ctx.stroke();
+        });
+        // Sun core & object dot
+        ctx.fillStyle = '#fafafa'; ctx.beginPath(); ctx.arc(540, 620, 14, 0, TWO_PI); ctx.fill();
+        ctx.fillStyle = '#d4d4d8'; ctx.beginPath(); ctx.arc(820, 515, 9, 0, TWO_PI); ctx.fill();
+        // Hairline frame
+        ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 2; ctx.strokeRect(56, 56, 968, 1238);
+        // Text
+        ctx.fillStyle = '#a1a1aa'; ctx.font = '500 28px Inter, sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('SOLAR DEFENSE EXPLORER', 540, 165);
+        ctx.fillStyle = '#ffffff'; ctx.font = '600 54px JetBrains Mono, monospace';
+        ctx.fillText(p.dateStr, 540, 260);
+        ctx.fillStyle = '#fafafa'; ctx.font = '700 72px Inter, sans-serif';
+        ctx.fillText(p.title.slice(0, 24), 540, 975);
+        ctx.fillStyle = '#d4d4d8'; ctx.font = '400 32px Inter, sans-serif';
+        ctx.fillText(p.subtitle.slice(0, 46), 540, 1045);
+        ctx.fillStyle = '#a1a1aa'; ctx.font = '500 26px JetBrains Mono, monospace';
+        ctx.fillText(p.meta, 540, 1110);
+        ctx.fillStyle = '#71717a'; ctx.font = '400 22px Inter, sans-serif';
+        ctx.fillText('Data: NASA / JPL NeoWs & Small-Body Archives', 540, 1225);
+
+        document.getElementById('bday-card-img').src = c.toDataURL('image/png');
+        const m = document.getElementById('bday-card-modal');
+        m.classList.remove('hidden'); m.classList.add('flex');
+      }
+
+      // ============================================================
+      // CONTROLS & MODALS
+      // ============================================================
+      function updateDrawerClasses() {
+        document.getElementById('catalog-drawer').classList.toggle('closed', !state.catalogOpen);
+        document.getElementById('inspector-drawer').classList.toggle('closed', !state.inspectorOpen);
+        document.getElementById('btn-toggle-catalog').classList.toggle('active', state.catalogOpen);
+        document.getElementById('btn-toggle-inspector').classList.toggle('active', state.inspectorOpen);
+        const anyOpen = state.catalogOpen || state.inspectorOpen;
+        const lbl = document.getElementById('all-panels-label');
+        const icon = document.getElementById('all-panels-icon');
+        if (lbl) lbl.textContent = anyOpen ? 'Hide Panels' : 'Show Panels';
+        if (icon) {
+          icon.setAttribute('data-lucide', anyOpen ? 'maximize-2' : 'minimize-2');
+          if (window.lucide) lucide.createIcons();
+        }
+      }
+
+      function syncDateInputs() {
+        const d = jdToDate(state.simJD), s = fmtDate(d);
+        document.getElementById('sim-date-display').textContent = `${s} UTC`;
+        document.getElementById('sim-jd-display').textContent = `JD ${state.simJD.toFixed(1)}`;
+        const picker = document.getElementById('sim-date-picker');
+        if (document.activeElement !== picker) picker.value = s;
+      }
+
+      document.getElementById('btn-toggle-missions').addEventListener('click', (e) => {
+        state.showMissions = !state.showMissions;
+        e.currentTarget.classList.toggle('active', state.showMissions);
+        playClickTone(580);
+        showToast(state.showMissions ? 'Spacecraft arcs shown' : 'Spacecraft arcs hidden');
+      });
+      document.getElementById('btn-toggle-audio').addEventListener('click', toggleAudioAmbience);
+      document.getElementById('btn-close-lightbox').addEventListener('click', closePhotoLightbox);
+      document.getElementById('modal-photo-lightbox').addEventListener('click', (e) => {
+        if (e.target.id === 'modal-photo-lightbox') closePhotoLightbox();
+      });
+      document.getElementById('btn-close-bday-card').addEventListener('click', () => {
+        document.getElementById('bday-card-modal').classList.add('hidden');
+        document.getElementById('bday-card-modal').classList.remove('flex');
+      });
+      document.getElementById('btn-toggle-orbits').addEventListener('click', (e) => {
+        state.showOrbits = !state.showOrbits;
+        e.currentTarget.classList.toggle('active', state.showOrbits);
+        bodyObjects.forEach(entry => entry.orbitLine.visible = state.showOrbits);
+      });
+      document.getElementById('btn-toggle-labels').addEventListener('click', (e) => {
+        state.showLabels = !state.showLabels;
+        e.currentTarget.classList.toggle('active', state.showLabels);
+        labelLayer.style.display = state.showLabels ? 'block' : 'none';
+      });
+      document.getElementById('btn-toggle-scale').addEventListener('click', (e) => {
+        state.scaleMode = state.scaleMode === 'compact' ? 'true' : 'compact';
+        e.currentTarget.classList.toggle('active', state.scaleMode === 'true');
+        document.getElementById('scale-label').textContent = state.scaleMode === 'true' ? 'Linear AU' : 'Compact';
+        rebuildAllOrbits();
+        showToast(state.scaleMode === 'true' ? 'Linear AU scale' : 'Compact logarithmic scale');
+      });
+      document.getElementById('btn-toggle-all-panels').addEventListener('click', () => {
+        const anyOpen = state.catalogOpen || state.inspectorOpen;
+        state.catalogOpen = !anyOpen;
+        state.inspectorOpen = !anyOpen;
+        updateDrawerClasses();
+      });
+      document.getElementById('btn-close-catalog').addEventListener('click', () => { state.catalogOpen = false; updateDrawerClasses(); });
+      document.getElementById('btn-toggle-catalog').addEventListener('click', () => { state.catalogOpen = !state.catalogOpen; updateDrawerClasses(); });
+      document.getElementById('btn-toggle-inspector').addEventListener('click', () => { state.inspectorOpen = !state.inspectorOpen; updateDrawerClasses(); });
+      document.getElementById('btn-focus-sun').addEventListener('click', () => { state.focusId = 'sun'; camCtrl.targetRadius = 112; showToast('Focused on Sun'); });
+
+      document.getElementById('catalog-search').addEventListener('input', (e) => { state.search = e.target.value; renderCatalog(); });
+      document.getElementById('catalog-sort').addEventListener('change', (e) => { state.sort = e.target.value; renderCatalog(); });
+      document.querySelectorAll('#filter-chips .chip').forEach(chip => {
+        chip.addEventListener('click', () => {
+          document.querySelectorAll('#filter-chips .chip').forEach(c => c.classList.remove('active'));
+          chip.classList.add('active');
+          state.filter = chip.dataset.filter;
+          renderCatalog();
+        });
+      });
+
+      // Calendar modal
+      const calModal = document.getElementById('calendar-modal');
+      document.getElementById('btn-calendar').addEventListener('click', () => {
+        calModal.classList.remove('hidden'); calModal.classList.add('flex');
+        renderCalendarModal();
+      });
+      document.getElementById('btn-close-calendar').addEventListener('click', () => {
+        calModal.classList.add('hidden'); calModal.classList.remove('flex');
+      });
+      document.querySelectorAll('[data-cal-tab]').forEach(tab => {
+        tab.addEventListener('click', () => {
+          document.querySelectorAll('[data-cal-tab]').forEach(t => t.classList.remove('active'));
+          tab.classList.add('active');
+          state.calTab = tab.dataset.calTab;
+          renderCalendarModal();
+        });
+      });
+      document.getElementById('cal-year-select').addEventListener('change', (e) => {
+        state.calYear = parseInt(e.target.value, 10);
+        renderCalendarModal();
+      });
+
+      // Time controls
+      document.getElementById('btn-play-pause').addEventListener('click', () => {
+        state.playing = !state.playing;
+        document.getElementById('play-pause-icon').setAttribute('data-lucide', state.playing ? 'pause' : 'play');
+        lucide.createIcons();
+      });
+      document.getElementById('btn-step-back').addEventListener('click', () => { state.simJD -= 10; syncDateInputs(); });
+      document.getElementById('btn-step-fwd').addEventListener('click', () => { state.simJD += 10; syncDateInputs(); });
+      document.getElementById('btn-jump-now').addEventListener('click', () => { state.simJD = dateToJD(new Date()); syncDateInputs(); showToast('Jumped to present time'); });
+      document.getElementById('sim-rate').addEventListener('change', (e) => { state.simRateSecPerSec = e.target.value === 'live' ? 1 : parseFloat(e.target.value); });
+      document.getElementById('sim-date-picker').addEventListener('change', (e) => {
+        if (!e.target.value) return;
+        state.simJD = dateToJD(new Date(e.target.value + 'T12:00:00Z'));
+        syncDateInputs();
+      });
+
+      // Birthday modal
+      const bdayModal = document.getElementById('birthday-modal');
+      document.getElementById('btn-birthday').addEventListener('click', () => { bdayModal.classList.remove('hidden'); bdayModal.classList.add('flex'); });
+      document.getElementById('btn-close-birthday').addEventListener('click', () => { bdayModal.classList.add('hidden'); bdayModal.classList.remove('flex'); });
+      document.getElementById('btn-run-birthday').addEventListener('click', () => runBirthdayExplorer(document.getElementById('birthday-input').value));
+
+      // API Key modal
+      const apiModal = document.getElementById('api-modal');
+      document.getElementById('btn-api-settings').addEventListener('click', () => {
+        document.getElementById('api-key-input').value = state.apiKey;
+        apiModal.classList.remove('hidden'); apiModal.classList.add('flex');
+      });
+      document.getElementById('btn-close-api').addEventListener('click', () => { apiModal.classList.add('hidden'); apiModal.classList.remove('flex'); });
+      document.getElementById('btn-reset-api').addEventListener('click', () => {
+        state.apiKey = 'DEMO_KEY'; safeSetStorage('sde_nasa_key', 'DEMO_KEY');
+        apiModal.classList.add('hidden'); apiModal.classList.remove('flex'); fetchLiveNasaFeed();
+      });
+      document.getElementById('btn-save-api').addEventListener('click', () => {
+        state.apiKey = document.getElementById('api-key-input').value.trim() || 'DEMO_KEY';
+        safeSetStorage('sde_nasa_key', state.apiKey);
+        apiModal.classList.add('hidden'); apiModal.classList.remove('flex'); fetchLiveNasaFeed();
+      });
+      document.getElementById('btn-refresh-nasa').addEventListener('click', fetchLiveNasaFeed);
+
+      // Camera view presets
+      document.querySelectorAll('[data-cam-preset]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('[data-cam-preset]').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          const p = btn.dataset.camPreset;
+          if (p === 'top') { camCtrl.phi = 0.12; showToast('Top-down ecliptic view'); }
+          else if (p === 'side') { camCtrl.phi = Math.PI / 2 - 0.04; showToast('Edge-on inclination view'); }
+          else { camCtrl.phi = 1.08; camCtrl.theta = 0.65; showToast('3D perspective view'); }
+        });
+      });
+
+      // Quick focus pills
+      document.querySelectorAll('[data-quick-focus]').forEach(btn => {
+        btn.addEventListener('click', () => selectBody(btn.dataset.quickFocus, true));
+      });
+
+      // Mobile bottom nav actions (mutually exclusive bottom sheets for clean mobile viewing)
+      document.getElementById('mob-catalog')?.addEventListener('click', () => {
+        state.catalogOpen = !state.catalogOpen;
+        if (state.catalogOpen) state.inspectorOpen = false;
+        updateDrawerClasses();
+      });
+      document.getElementById('mob-inspector')?.addEventListener('click', () => {
+        state.inspectorOpen = !state.inspectorOpen;
+        if (state.inspectorOpen) state.catalogOpen = false;
+        updateDrawerClasses();
+      });
+      document.getElementById('mob-calendar')?.addEventListener('click', () => {
+        calModal.classList.remove('hidden'); calModal.classList.add('flex');
+        renderCalendarModal();
+      });
+      document.getElementById('mob-birthday')?.addEventListener('click', () => {
+        bdayModal.classList.remove('hidden'); bdayModal.classList.add('flex');
+      });
+      document.getElementById('mob-hide')?.addEventListener('click', () => {
+        state.catalogOpen = false; state.inspectorOpen = false;
+        updateDrawerClasses();
+        showToast('Panels hidden');
+      });
+
+      // Keyboard shortcuts (ignored while typing inside inputs)
+      window.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+        const k = e.key.toLowerCase();
+        if (e.code === 'Space') {
+          e.preventDefault();
+          document.getElementById('btn-play-pause').click();
+        } else if (k === 'h') {
+          document.getElementById('btn-toggle-all-panels').click();
+        } else if (k === 'o') {
+          document.getElementById('btn-toggle-orbits').click();
+        } else if (k === 'l') {
+          document.getElementById('btn-toggle-labels').click();
+        } else if (k === 'r') {
+          state.focusId = 'sun'; camCtrl.targetRadius = 112; camCtrl.phi = 1.08; camCtrl.theta = 0.65;
+          showToast('Reset to Sun');
+        } else if (k === 'escape') {
+          closePhotoLightbox();
+          [calModal, bdayModal, apiModal, document.getElementById('bday-card-modal')].forEach(m => { m.classList.add('hidden'); m.classList.remove('flex'); });
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // ============================================================
+      // INIT & RENDER LOOP
+      // ============================================================
+      mergeCatalog();
+      state.allBodies.forEach(addBodyToScene);
+      updateDrawerClasses();
+      renderCatalog();
+      selectBody('apophis', false);
+      syncDateInputs();
+      lucide.createIcons();
+      fetchLiveNasaFeed();
+
+      let lastTs = performance.now(), hudTick = 0;
+      const projVec = new THREE.Vector3(), tailTarget = new THREE.Vector3();
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min((now - lastTs) / 1000, 0.05);
+        lastTs = now;
+        if (state.playing) state.simJD += (state.simRateSecPerSec * dt) / 86400;
+
+        const earthPosAU = getHeliocentricAU(PLANETS[2], state.simJD);
+        const wHalf = window.innerWidth / 2, hHalf = window.innerHeight / 2;
+
+        bodyObjects.forEach((entry) => {
+          const posAU = getHeliocentricAU(entry.body, state.simJD);
+          const scenePos = auToScene(posAU);
+          entry.group.position.copy(scenePos);
+          entry.mesh.rotation.y += dt * (entry.body.type === 'planet' ? 0.25 : 0.7);
+          if (entry.tail) {
+            tailTarget.copy(scenePos).multiplyScalar(2);
+            entry.tail.lookAt(tailTarget);
+            const activeScale = clamp(1.8 / Math.max(posAU.r, 0.35), 0.35, 1.8);
+            entry.tail.scale.set(activeScale, activeScale, activeScale);
+          }
+          if (state.showLabels) {
+            projVec.copy(scenePos).project(camera);
+            if (projVec.z > 1 || projVec.z < -1) {
+              entry.labelEl.style.display = 'none';
+            } else {
+              const sx = projVec.x * wHalf + wHalf, sy = -projVec.y * hHalf + hHalf;
+              if (sx < -40 || sx > window.innerWidth + 40 || sy < -40 || sy > window.innerHeight + 40) {
+                entry.labelEl.style.display = 'none';
+              } else {
+                entry.labelEl.style.display = 'inline-flex';
+                entry.labelEl.style.left = `${sx}px`;
+                entry.labelEl.style.top = `${sy}px`;
+              }
+            }
+          }
+        });
+
+        updateAsteroidBelt(dt);
+        updateMissionArcs();
+
+        if (state.focusId === 'sun') camCtrl.targetPos.set(0, 0, 0);
+        else { const foc = bodyObjects.get(state.focusId); if (foc) camCtrl.targetPos.copy(foc.group.position); }
+        camCtrl.currentPos.lerp(camCtrl.targetPos, 0.08);
+        camCtrl.radius += (camCtrl.targetRadius - camCtrl.radius) * 0.09;
+
+        const sinPhi = Math.sin(camCtrl.phi);
+        camera.position.set(
+          camCtrl.currentPos.x + camCtrl.radius * sinPhi * Math.cos(camCtrl.theta),
+          camCtrl.currentPos.y + camCtrl.radius * Math.cos(camCtrl.phi),
+          camCtrl.currentPos.z + camCtrl.radius * sinPhi * Math.sin(camCtrl.theta)
+        );
+        camera.lookAt(camCtrl.currentPos);
+
+        hudTick += dt;
+        if (hudTick > 0.14) {
+          hudTick = 0; syncDateInputs();
+          const sel = state.allBodies.find(x => x.id === state.selectedId);
+          if (sel) {
+            const pSun = getHeliocentricAU(sel, state.simJD);
+            const dAu = sel.id === 'earth' ? 0 : Math.hypot(pSun.x - earthPosAU.x, pSun.y - earthPosAU.y, pSun.z - earthPosAU.z);
+            const dLd = (dAu * AU_KM) / LD_KM;
+            const sEl = document.getElementById('insp-dist-sun'), eEl = document.getElementById('insp-dist-earth'), lEl = document.getElementById('insp-dist-ld');
+            if (sEl) sEl.textContent = `${pSun.r.toFixed(3)} AU`;
+            if (eEl) eEl.textContent = `${dAu.toFixed(3)} AU`;
+            if (lEl) lEl.textContent = dLd < 1000 ? `${dLd.toFixed(1)} LD` : `${(dAu * AU_KM / 1e6).toFixed(1)} M km`;
+          }
+        }
+        renderer.render(scene, camera);
+      }
+
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
