@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Solar Defense Explorer — Live 3D Asteroid &amp; Comet Tracker</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -42,7 +42,9 @@
       padding: 0;
       width: 100%;
       height: 100%;
+      height: 100dvh;
       overflow: hidden;
+      overscroll-behavior: none;
       background: var(--bg);
       color: var(--text);
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -270,44 +272,118 @@
       display: none;
     }
 
+    .mobile-only-flex {
+      display: none;
+    }
+
     @media (max-width: 768px) {
+      .mobile-only-flex {
+        display: flex !important;
+      }
       .drawer-left, .drawer-right {
         top: auto !important;
-        bottom: 122px !important;
+        bottom: calc(124px + env(safe-area-inset-bottom, 0px)) !important;
         left: 8px !important;
         right: 8px !important;
         width: auto !important;
         max-width: none !important;
-        height: 54vh !important;
+        height: 50dvh !important;
+        max-height: calc(100dvh - 190px) !important;
         border-radius: 20px !important;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
       }
       .drawer-left.closed, .drawer-right.closed {
-        transform: translateY(120%) !important;
+        transform: translateY(125%) !important;
+      }
+      .sheet-handle-wrap {
+        padding: 10px 0 4px;
+        cursor: grab;
+        touch-action: none;
+        flex-shrink: 0;
       }
       .sheet-handle {
         display: block;
-        width: 36px;
+        width: 40px;
         height: 4px;
         border-radius: 999px;
-        background: rgba(255,255,255,0.22);
-        margin: 8px auto 2px;
+        background: rgba(255,255,255,0.28);
+        margin: 0 auto;
         flex-shrink: 0;
       }
       .desktop-toolbar-only {
         display: none !important;
       }
+      #mobile-nav {
+        bottom: calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+        padding: 5px 6px !important;
+      }
+      #mobile-nav button {
+        min-height: 44px;
+      }
+      #mobile-nav button.active {
+        background: rgba(255, 255, 255, 0.14);
+        color: #fff;
+      }
       #time-dock {
-        bottom: 62px !important;
+        bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+        left: 8px !important;
+        right: 8px !important;
+      }
+      #time-dock > div {
+        flex-wrap: nowrap !important;
+        width: 100%;
+        justify-content: space-between;
+        padding: 6px 10px !important;
+        gap: 6px !important;
+        border-radius: 14px !important;
+      }
+      #sim-jd-display {
+        display: none !important;
+      }
+      #sim-date-display {
+        font-size: 10.5px !important;
+        white-space: nowrap;
+      }
+      #sim-date-picker {
+        display: none !important;
+      }
+      #sim-rate {
+        padding: 4px 6px !important;
+        font-size: 10px !important;
+        max-width: 82px;
+      }
+      #btn-jump-now {
+        padding: 4px 7px !important;
+        font-size: 10px !important;
       }
       #cam-presets {
-        top: 60px !important;
+        top: calc(56px + env(safe-area-inset-top, 0px)) !important;
         bottom: auto !important;
         left: 10px !important;
+      }
+      .obj-label {
+        font-size: 9.5px !important;
+        padding: 1.5px 5.5px !important;
+      }
+      .obj-label.planet {
+        font-size: 9.5px !important;
+      }
+      .toast {
+        bottom: calc(132px + env(safe-area-inset-bottom, 0px)) !important;
+        max-width: calc(100vw - 24px);
+      }
+      /* Prevent iOS Safari auto-zoom on form focus */
+      #catalog-search, #bday-input, #nasa-key-input {
+        font-size: 16px !important;
+      }
+      header {
+        top: calc(8px + env(safe-area-inset-top, 0px)) !important;
       }
     }
 
     @media (min-width: 769px) {
-      #mobile-nav {
+      #mobile-nav, #mobile-controls-menu, #btn-mobile-controls {
         display: none !important;
       }
     }
@@ -349,6 +425,11 @@
         <div class="text-[10px] text-zinc-400 hidden sm:block">3D Solar System · Asteroids · Comets · Live NASA NeoWs</div>
       </div>
     </div>
+
+    <!-- Mobile Compact Controls Button -->
+    <button id="btn-mobile-controls" class="mobile-only-flex glass pointer-events-auto items-center justify-center w-9 h-9 rounded-xl text-zinc-100 shadow-2xl flex-shrink-0 active:bg-white/15" type="button" title="View Controls">
+      <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+    </button>
 
     <!-- Right Action Toolbar -->
     <div class="glass desktop-toolbar-only pointer-events-auto flex items-center p-1 rounded-xl gap-0.5 shadow-2xl overflow-x-auto no-scrollbar">
@@ -394,10 +475,39 @@
       </button>
     </div>
   </header>
+  <!-- Mobile Quick Controls Popover -->
+  <div id="mobile-controls-menu" class="fixed top-14 right-2.5 z-40 hidden w-56 glass-strong rounded-2xl p-2 border border-white/[0.14] shadow-2xl space-y-1">
+    <div class="px-2 py-1 text-[9.5px] uppercase tracking-wider font-semibold text-zinc-400">Display &amp; Settings</div>
+    <button id="mob-ctrl-orbits" class="w-full flex items-center justify-between px-2.5 py-2.5 rounded-xl text-xs text-zinc-200 hover:bg-white/[0.08]" type="button">
+      <span class="flex items-center gap-2"><i data-lucide="circle-dashed" class="w-3.5 h-3.5"></i> Orbits</span>
+      <span id="mob-state-orbits" class="mono text-[10px] text-white">ON</span>
+    </button>
+    <button id="mob-ctrl-labels" class="w-full flex items-center justify-between px-2.5 py-2.5 rounded-xl text-xs text-zinc-200 hover:bg-white/[0.08]" type="button">
+      <span class="flex items-center gap-2"><i data-lucide="tag" class="w-3.5 h-3.5"></i> Labels</span>
+      <span id="mob-state-labels" class="mono text-[10px] text-white">ON</span>
+    </button>
+    <button id="mob-ctrl-missions" class="w-full flex items-center justify-between px-2.5 py-2.5 rounded-xl text-xs text-zinc-200 hover:bg-white/[0.08]" type="button">
+      <span class="flex items-center gap-2"><i data-lucide="rocket" class="w-3.5 h-3.5"></i> Mission Arcs</span>
+      <span id="mob-state-missions" class="mono text-[10px] text-white">ON</span>
+    </button>
+    <button id="mob-ctrl-audio" class="w-full flex items-center justify-between px-2.5 py-2.5 rounded-xl text-xs text-zinc-200 hover:bg-white/[0.08]" type="button">
+      <span class="flex items-center gap-2"><i data-lucide="volume-2" class="w-3.5 h-3.5"></i> Space Audio</span>
+      <span id="mob-state-audio" class="mono text-[10px] text-zinc-400">OFF</span>
+    </button>
+    <button id="mob-ctrl-scale" class="w-full flex items-center justify-between px-2.5 py-2.5 rounded-xl text-xs text-zinc-200 hover:bg-white/[0.08]" type="button">
+      <span class="flex items-center gap-2"><i data-lucide="ruler" class="w-3.5 h-3.5"></i> Scale</span>
+      <span id="mob-state-scale" class="mono text-[10px] text-zinc-200">Compact</span>
+    </button>
+    <div class="border-t border-white/[0.08] my-1"></div>
+    <button id="mob-ctrl-api" class="w-full flex items-center justify-between px-2.5 py-2.5 rounded-xl text-xs text-zinc-200 hover:bg-white/[0.08]" type="button">
+      <span class="flex items-center gap-2"><i data-lucide="key-round" class="w-3.5 h-3.5"></i> NASA API Key</span>
+      <span class="mono text-[10px] text-zinc-400">→</span>
+    </button>
+  </div>
 
   <!-- Left Drawer: Catalog Browser -->
   <aside id="catalog-drawer" class="drawer-panel drawer-left glass fixed top-16 bottom-20 left-2.5 w-76 sm:w-80 rounded-2xl z-20 flex flex-col overflow-hidden shadow-2xl">
-    <div class="sheet-handle"></div>
+    <div class="sheet-handle-wrap"><div class="sheet-handle"></div></div>
     <div class="p-3 border-b border-slate-700/40 space-y-2">
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-1.5">
@@ -452,7 +562,7 @@
 
   <!-- Right Drawer: Rich Object Inspector -->
   <aside id="inspector-drawer" class="drawer-panel drawer-right glass fixed top-16 bottom-20 right-2.5 w-80 sm:w-[22rem] rounded-2xl z-20 flex flex-col overflow-hidden shadow-2xl">
-    <div class="sheet-handle"></div>
+    <div class="sheet-handle-wrap"><div class="sheet-handle"></div></div>
     <div id="inspector-content" class="flex-1 overflow-y-auto no-scrollbar p-3.5 space-y-3.5"></div>
   </aside>
 
@@ -1566,35 +1676,68 @@
         targetPos: new THREE.Vector3(0, 0, 0), currentPos: new THREE.Vector3(0, 0, 0),
         dragging: false, lastX: 0, lastY: 0, pinchDist: 0, moved: false
       };
+      // Unified multi-touch & mouse controls (clean 1-finger orbit vs 2-finger pinch-zoom)
+      const activePointers = new Map();
+      let lastTapTime = 0;
       canvas.addEventListener('pointerdown', (e) => {
-        camCtrl.dragging = true; camCtrl.moved = false; camCtrl.lastX = e.clientX; camCtrl.lastY = e.clientY;
-        canvas.setPointerCapture(e.pointerId);
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activePointers.size === 1) {
+          camCtrl.dragging = true;
+          camCtrl.moved = false;
+          camCtrl.lastX = e.clientX;
+          camCtrl.lastY = e.clientY;
+        } else if (activePointers.size === 2) {
+          camCtrl.dragging = false;
+          camCtrl.moved = true;
+          const pts = Array.from(activePointers.values());
+          camCtrl.pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        }
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
       });
       canvas.addEventListener('pointermove', (e) => {
-        if (!camCtrl.dragging) return;
-        const dx = e.clientX - camCtrl.lastX, dy = e.clientY - camCtrl.lastY;
-        if (Math.abs(dx) + Math.abs(dy) > 3) camCtrl.moved = true;
-        camCtrl.theta -= dx * 0.0062; camCtrl.phi = clamp(camCtrl.phi - dy * 0.0055, 0.08, Math.PI - 0.08);
-        camCtrl.lastX = e.clientX; camCtrl.lastY = e.clientY;
+        if (!activePointers.has(e.pointerId)) return;
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activePointers.size === 1 && camCtrl.dragging) {
+          const dx = e.clientX - camCtrl.lastX, dy = e.clientY - camCtrl.lastY;
+          if (Math.abs(dx) + Math.abs(dy) > 4) camCtrl.moved = true;
+          camCtrl.theta -= dx * 0.0062;
+          camCtrl.phi = clamp(camCtrl.phi - dy * 0.0055, 0.08, Math.PI - 0.08);
+          camCtrl.lastX = e.clientX;
+          camCtrl.lastY = e.clientY;
+        } else if (activePointers.size === 2 && camCtrl.pinchDist > 0) {
+          const pts = Array.from(activePointers.values());
+          const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          if (d > 4) {
+            camCtrl.targetRadius = clamp(camCtrl.targetRadius * (camCtrl.pinchDist / d), 6, 620);
+            camCtrl.pinchDist = d;
+          }
+        }
       });
-      canvas.addEventListener('pointerup', (e) => {
-        if (!camCtrl.moved) handleCanvasClick(e.clientX, e.clientY);
-        camCtrl.dragging = false;
-      });
+      const endPointer = (e) => {
+        const wasSingle = activePointers.size === 1;
+        activePointers.delete(e.pointerId);
+        if (wasSingle && !camCtrl.moved) {
+          const now = Date.now();
+          if (now - lastTapTime < 280) {
+            // Double-tap resets view to Sun overview
+            state.focusId = 'sun';
+            camCtrl.targetRadius = window.innerWidth <= 768 ? 140 : 112;
+            camCtrl.phi = 1.12;
+            showToast('Camera reset');
+          } else {
+            handleCanvasClick(e.clientX, e.clientY);
+          }
+          lastTapTime = now;
+        }
+        if (activePointers.size < 2) camCtrl.pinchDist = 0;
+        if (activePointers.size === 0) camCtrl.dragging = false;
+      };
+      canvas.addEventListener('pointerup', endPointer);
+      canvas.addEventListener('pointercancel', endPointer);
       canvas.addEventListener('wheel', (e) => {
         e.preventDefault();
         camCtrl.targetRadius = clamp(camCtrl.targetRadius * (1 + e.deltaY * 0.0011), 6, 620);
       }, { passive: false });
-      canvas.addEventListener('touchstart', (e) => {
-        if (e.touches.length === 2) camCtrl.pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-      }, { passive: true });
-      canvas.addEventListener('touchmove', (e) => {
-        if (e.touches.length === 2 && camCtrl.pinchDist > 0) {
-          const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-          camCtrl.targetRadius = clamp(camCtrl.targetRadius * (camCtrl.pinchDist / d), 6, 620);
-          camCtrl.pinchDist = d;
-        }
-      }, { passive: true });
 
       const raycaster = new THREE.Raycaster(), pointerNDC = new THREE.Vector2();
       function handleCanvasClick(cx, cy) {
@@ -2046,7 +2189,14 @@
           state.focusId = id;
           const b = state.allBodies.find(x => x.id === id);
           if (b) camCtrl.targetRadius = b.type === 'planet' ? Math.max(14, b.radiusVis * 7) : 28;
-          if (!state.inspectorOpen) { state.inspectorOpen = true; updateDrawerClasses(); }
+          if (window.innerWidth <= 768) {
+            state.catalogOpen = false;
+            state.inspectorOpen = true;
+            updateDrawerClasses();
+          } else if (!state.inspectorOpen) {
+            state.inspectorOpen = true;
+            updateDrawerClasses();
+          }
         }
         bodyObjects.forEach((entry, k) => {
           entry.labelEl.classList.toggle('selected', k === id);
@@ -2295,6 +2445,10 @@
         document.getElementById('inspector-drawer').classList.toggle('closed', !state.inspectorOpen);
         document.getElementById('btn-toggle-catalog').classList.toggle('active', state.catalogOpen);
         document.getElementById('btn-toggle-inspector').classList.toggle('active', state.inspectorOpen);
+        const mc = document.getElementById('mob-catalog');
+        const mi = document.getElementById('mob-inspector');
+        if (mc) mc.classList.toggle('active', state.catalogOpen);
+        if (mi) mi.classList.toggle('active', state.inspectorOpen);
         const anyOpen = state.catalogOpen || state.inspectorOpen;
         const lbl = document.getElementById('all-panels-label');
         const icon = document.getElementById('all-panels-icon');
@@ -2468,6 +2622,74 @@
         state.catalogOpen = false; state.inspectorOpen = false;
         updateDrawerClasses();
         showToast('Panels hidden');
+      });
+
+      // Mobile quick controls popover
+      const mobCtrlBtn = document.getElementById('btn-mobile-controls');
+      const mobCtrlMenu = document.getElementById('mobile-controls-menu');
+      function syncMobCtrlLabels() {
+        const set = (id, on, text) => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.textContent = text !== undefined ? text : (on ? 'ON' : 'OFF');
+          el.classList.toggle('text-white', !!on);
+          el.classList.toggle('text-zinc-400', !on);
+        };
+        set('mob-state-orbits', state.showOrbits);
+        set('mob-state-labels', state.showLabels);
+        set('mob-state-missions', state.showMissions);
+        set('mob-state-audio', state.audioEnabled);
+        set('mob-state-scale', true, state.scaleMode === 'compact' ? 'Compact' : 'True AU');
+      }
+      mobCtrlBtn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        syncMobCtrlLabels();
+        mobCtrlMenu?.classList.toggle('hidden');
+      });
+      document.addEventListener('click', (e) => {
+        if (mobCtrlMenu && !mobCtrlMenu.classList.contains('hidden') && !mobCtrlMenu.contains(e.target) && e.target !== mobCtrlBtn && !mobCtrlBtn.contains(e.target)) {
+          mobCtrlMenu.classList.add('hidden');
+        }
+      });
+      document.getElementById('mob-ctrl-orbits')?.addEventListener('click', () => { document.getElementById('btn-toggle-orbits')?.click(); syncMobCtrlLabels(); });
+      document.getElementById('mob-ctrl-labels')?.addEventListener('click', () => { document.getElementById('btn-toggle-labels')?.click(); syncMobCtrlLabels(); });
+      document.getElementById('mob-ctrl-missions')?.addEventListener('click', () => { document.getElementById('btn-toggle-missions')?.click(); syncMobCtrlLabels(); });
+      document.getElementById('mob-ctrl-audio')?.addEventListener('click', () => { document.getElementById('btn-toggle-audio')?.click(); syncMobCtrlLabels(); });
+      document.getElementById('mob-ctrl-scale')?.addEventListener('click', () => { document.getElementById('btn-toggle-scale')?.click(); syncMobCtrlLabels(); });
+      document.getElementById('mob-ctrl-api')?.addEventListener('click', () => {
+        mobCtrlMenu?.classList.add('hidden');
+        document.getElementById('btn-api-settings')?.click();
+      });
+
+      // Swipe-down-to-dismiss gesture on mobile bottom sheets
+      ['catalog-drawer', 'inspector-drawer'].forEach(drawerId => {
+        const drawer = document.getElementById(drawerId);
+        const handle = drawer?.querySelector('.sheet-handle-wrap');
+        if (!drawer || !handle) return;
+        let startY = 0, deltaY = 0, draggingSheet = false;
+        handle.addEventListener('touchstart', (e) => {
+          if (window.innerWidth > 768) return;
+          startY = e.touches[0].clientY;
+          deltaY = 0;
+          draggingSheet = true;
+          drawer.style.transition = 'none';
+        }, { passive: true });
+        handle.addEventListener('touchmove', (e) => {
+          if (!draggingSheet) return;
+          deltaY = Math.max(0, e.touches[0].clientY - startY);
+          drawer.style.transform = `translateY(${deltaY}px)`;
+        }, { passive: true });
+        handle.addEventListener('touchend', () => {
+          if (!draggingSheet) return;
+          draggingSheet = false;
+          drawer.style.transition = '';
+          drawer.style.transform = '';
+          if (deltaY > 65) {
+            if (drawerId === 'catalog-drawer') state.catalogOpen = false;
+            else state.inspectorOpen = false;
+            updateDrawerClasses();
+          }
+        });
       });
 
       // Keyboard shortcuts (ignored while typing inside inputs)
